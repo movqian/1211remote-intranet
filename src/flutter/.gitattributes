@@ -1,0 +1,2 @@
+# 1211Remote: 源文件按原始字节保存，禁做行尾归一化（与仓库根 .gitattributes 一致）
+* -text

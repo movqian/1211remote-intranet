@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1211远程 · 配置部署安装说明</title>
+<style>
+  :root{
+    --ink:#1b2330; --muted:#5b6676; --line:#e3e8ef; --bg:#f6f8fb;
+    --blue:#1668dc; --blue-dark:#0d4ea8; --green:#1a7f4b; --amber:#9a6700;
+    --red:#c02b2b; --code:#f2f4f8;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.75 -apple-system,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page{max-width:900px; margin:0 auto; padding:32px 28px 80px; background:#fff;
+        box-shadow:0 1px 3px rgba(20,30,50,.06)}
+  header.hero{border-bottom:3px solid var(--blue); padding-bottom:20px; margin-bottom:8px}
+  header.hero .tag{display:inline-block; font-size:12px; letter-spacing:.08em; color:var(--blue);
+       border:1px solid #c7dbf7; background:#f0f6ff; border-radius:999px; padding:2px 10px; margin-bottom:10px}
+  h1{font-size:30px; line-height:1.3; margin:6px 0 10px}
+  .sub{color:var(--muted); font-size:14px}
+  h2{font-size:22px; margin:44px 0 12px; padding-top:14px; border-top:1px solid var(--line)}
+  h2 .no{color:var(--blue); font-weight:700; margin-right:8px}
+  h3{font-size:17px; margin:26px 0 8px}
+  h4{font-size:15px; margin:18px 0 6px; color:#2b3648}
+  p{margin:10px 0}
+  ul,ol{margin:10px 0 10px 22px; padding:0}
+  li{margin:5px 0}
+  code{background:var(--code); border-radius:4px; padding:1px 6px; font-family:Consolas,"Courier New",monospace; font-size:13.5px}
+  pre{background:#0f1729; color:#e6edf7; border-radius:10px; padding:14px 16px; overflow:auto;
+      font-family:Consolas,"Courier New",monospace; font-size:13.5px; line-height:1.6; margin:12px 0}
+  pre .c{color:#8ea1bf}
+  table{border-collapse:collapse; width:100%; margin:14px 0; font-size:14px}
+  th,td{border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top}
+  th{background:#f3f6fa; font-weight:600}
+  .toc{background:#fafbfd; border:1px solid var(--line); border-radius:12px; padding:16px 20px; margin:24px 0}
+  .toc h3{margin:0 0 8px; font-size:15px; color:var(--muted); letter-spacing:.05em}
+  .toc ol{margin:0 0 0 20px}
+  .toc a{color:var(--blue); text-decoration:none}
+  .toc a:hover{text-decoration:underline}
+  .box{border-radius:10px; padding:12px 16px; margin:14px 0; border:1px solid}
+  .tip{background:#f2f9f4; border-color:#c9e6d3}
+  .tip b{color:var(--green)}
+  .warn{background:#fffaf0; border-color:#f2dfb4}
+  .warn b{color:var(--amber)}
+  .danger{background:#fdf3f3; border-color:#f2cccc}
+  .danger b{color:var(--red)}
+  .box p:first-child{margin-top:0}
+  .box p:last-child{margin-bottom:0}
+  .step{border-left:3px solid #cfe0f6; padding:2px 0 2px 16px; margin:18px 0}
+  .step .h{font-weight:700; color:var(--blue-dark); margin-bottom:4px}
+  .kbd{display:inline-block; border:1px solid #cfd6e2; border-bottom-width:2px; border-radius:5px;
+       background:#fbfcfe; padding:0 6px; font-size:12.5px; font-family:Consolas,monospace}
+  .ui{background:#eef3fb; border-radius:4px; padding:1px 6px; font-weight:600; color:#123c74; font-size:13.5px}
+  .cols{display:flex; gap:16px; flex-wrap:wrap}
+  .col{flex:1 1 240px; background:#fafbfd; border:1px solid var(--line); border-radius:10px; padding:14px 16px}
+  .col h4{margin-top:0}
+  .small{font-size:13px; color:var(--muted)}
+  .checklist{list-style:none; margin-left:0}
+  .checklist li:before{content:"☐"; margin-right:8px; color:var(--blue)}
+  .diagram{background:#fafbfd; border:1px dashed #cfd8e6; border-radius:12px; padding:18px;
+           font-family:Consolas,monospace; font-size:12.5px; line-height:1.5; white-space:pre; overflow:auto; color:#33415c}
+  footer{margin-top:56px; padding-top:16px; border-top:1px solid var(--line); color:var(--muted); font-size:13px}
+  @media print{
+    body{background:#fff}
+    .page{box-shadow:none; max-width:none; padding:0}
+    h2{page-break-after:avoid}
+    pre,table,.box{page-break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="hero">
+  <span class="tag">1211远程 · 内部部署文档</span>
+  <h1>配置部署安装说明</h1>
+  <p class="sub">
+    适用版本：客户端 1.5.5（构建 2026-12-14 09:55）· 服务端 hbbs/hbbr 1.1.16 · 账号服务 v0.1<br>
+    适用系统：Windows 10 / 11 / Server 2016 及以上（64 位）<br>
+    文档编写：2026-12-14
+  </p>
+</header>
+
+<p>
+这份文档面向<strong>没有 IT 背景的操作人员</strong>。照着做，不需要懂网络、不需要敲命令、不需要联网下载任何东西
+（本包已经把所有程序、配置、脚本都带齐了）。
+</p>
+
+<div class="box tip">
+  <p><b>脱敏说明：</b>本文档中的 <code>192.0.2.1</code> 是服务器 IP 的占位符（RFC 5737 文档保留地址），
+  <code>REPLACE_WITH_YOUR_HBBS_PUBLIC_KEY</code> 是 hbbs 公钥的占位符。实际部署时以你服务器安装完成后
+  屏幕上显示的两行字（或 <code>1-服务器端\hbbs\id_ed25519.pub</code> 的内容）为准。</p>
+</div>
+
+<div class="box tip">
+  <p><b>先看这里：</b>如果你只有 3 分钟，关掉本页去看压缩包根目录的 <code>先读我.txt</code>。
+  那一页只讲「三步」。本页是完整版，包含批量部署、换服务器、故障排查。</p>
+</div>
+
+<div class="toc">
+  <h3>目录</h3>
+  <ol>
+    <li><a href="#s0">这个包是什么、里面有什么</a></li>
+    <li><a href="#s1">准备工作（电脑、网络、检查清单）</a></li>
+    <li><a href="#s2">安装服务器（只做一次）</a></li>
+    <li><a href="#s3">创建管理账号</a></li>
+    <li><a href="#s4">让客户端知道服务器在哪</a></li>
+    <li><a href="#s5">安装客户端（每台被控电脑）</a></li>
+    <li><a href="#s6">日常使用（连接、账号、退出）</a></li>
+    <li><a href="#s7">常见问题排查（12 条）</a></li>
+    <li><a href="#s8">换服务器 / 迁移到新电脑</a></li>
+    <li><a href="#s9">卸载（客户端 / 服务器）</a></li>
+    <li><a href="#a">附录 A：端口一览</a></li>
+    <li><a href="#b">附录 B：目录结构与文件清单</a></li>
+    <li><a href="#c">附录 C：如果要从网上下载</a></li>
+    <li><a href="#d">附录 D：命令行速查（给维护人员）</a></li>
+    <li><a href="#e">附录 E：更换服务器密钥（高级）</a></li>
+  </ol>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s0"><span class="no">1</span>这个包是什么、里面有什么</h2>
+
+<p>「1211远程」由两部分组成，必须<strong>先有服务器，再有客户端</strong>：</p>
+
+<div class="cols">
+  <div class="col">
+    <h4>服务器端（装 1 台）</h4>
+    <p class="small">相当于「总机」。它做三件事：</p>
+    <ul class="small">
+      <li>记录每台电脑的 ID 和在线状态</li>
+      <li>两台电脑直连不上时，帮忙转发画面</li>
+      <li>保存登录账号和账号下的设备列表</li>
+    </ul>
+    <p class="small">装完就忘掉它，保持开机即可。</p>
+  </div>
+  <div class="col">
+    <h4>客户端（装 N 台）</h4>
+    <p class="small">装在每一台要被远程的电脑上。装完有三样东西：</p>
+    <ul class="small">
+      <li>桌面图标「1211远程」</li>
+      <li>后台服务（开机自启，没人登录也能被控）</li>
+      <li>「设置 → 应用」里的卸载项</li>
+    </ul>
+    <p class="small">界面里显示绿色 Ready 就代表可用。</p>
+  </div>
+</div>
+
+<h3>压缩包里的文件</h3>
+<table>
+  <thead><tr><th>位置</th><th>是什么</th><th>怎么用</th></tr></thead>
+  <tbody>
+    <tr><td><code>先读我.txt</code></td><td>3 分钟速览</td><td>第一次先看它</td></tr>
+    <tr><td><code>安装说明.html</code></td><td>本文件</td><td>双击用浏览器打开</td></tr>
+    <tr><td><code>server.txt</code></td><td>服务器地址 + 公钥</td><td>装客户端前改这里</td></tr>
+    <tr><td><code>1-服务器端\</code></td><td>服务器程序 + 安装脚本</td><td>在服务器那台电脑运行</td></tr>
+    <tr><td><code>2-客户端\</code></td><td>客户端程序 + 安装脚本</td><td>在每台被控电脑运行</td></tr>
+  </tbody>
+</table>
+
+<div class="box warn">
+  <p><b>整个文件夹一起拷，不要只拿一个 exe 出来。</b>安装脚本要靠同目录里的程序目录和配置文件才能装完整；
+  单独一个 exe 双击虽然也能跑起来，但服务、开机自启、快捷方式、服务器地址全都没有，等于没装。</p>
+</div>
+
+<h3>它是怎么连起来的</h3>
+<div class="diagram">
+   电脑A（控制方）                服务器（本机 IP 192.0.2.1）              电脑B（被控方）
+   ┌──────────┐       ① 我的 ID 是 XXX          ┌────────────┐        ① 我的 ID 是 YYY        ┌──────────┐
+   │ 1211远程 │ ───────────────────────────────▶│  hbbs      │◀─────────────────────────────── │ 1211远程 │
+   │ 客户端   │       ② 帮我找到 YYY            │ 21115-21118│        ② 保持在线               │ 客户端   │
+   │          │                                 │            │                                 │          │
+   │          │       ③ 直连成功 → 画面走这两台电脑之间，不经过服务器                  │          │
+   │          │ ◀──────────────────────────────────────────────────────────────────────────▶ │          │
+   │          │       ③' 直连失败（跨网段/防火墙）→ 由 hbbr 21117/21119 转发            │          │
+   └──────────┘                                 │  hbbr      │                                 └──────────┘
+                                                │ 账号服务5180│  ← 账号登录、设备列表
+                                                └────────────┘
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s1"><span class="no">2</span>准备工作</h2>
+
+<h3>2.1 需要哪些电脑</h3>
+<table>
+  <thead><tr><th>角色</th><th>数量</th><th>要求</th></tr></thead>
+  <tbody>
+    <tr><td>服务器</td><td>1 台</td><td>常年开机（不睡眠）；建议有线网络；64 位 Windows；磁盘剩余 1 GB 以上；<strong>它的 IP 必须固定</strong></td></tr>
+    <tr><td>客户端</td><td>1 台起</td><td>要远程控制的每台电脑各装一次；64 位 Windows</td></tr>
+    <tr><td>操作者电脑</td><td>若干</td><td>装客户端后，用账号或 ID 去连别人的电脑</td></tr>
+  </tbody>
+</table>
+
+<div class="box danger">
+  <p><b>服务器 IP 必须固定。</b>所有客户端都是记着「服务器 IP」去找它的。IP 一变，全公司客户端都会显示
+  <code>Not ready</code>。做法：让路由器/网管把这台电脑的 IP 和 MAC 绑定（静态分配），而不是让它自动获取。</p>
+</div>
+
+<h3>2.2 网络要求</h3>
+<ul>
+  <li><strong>同一个局域网最简单</strong>：服务器和所有客户端在同一个网段（例如都是 192.168.1.x），装完就能用。</li>
+  <li>跨网段/跨城市使用时：需要在路由器上把服务器端口映射到公网，或架 VPN。这一步需要网管配合，见 <a href="#a">附录 A</a>。</li>
+  <li>服务器那台电脑的防火墙不用手动设置，安装脚本会自动放行所需端口。</li>
+</ul>
+
+<h3>2.3 动手前的检查清单</h3>
+<ul class="checklist">
+  <li>服务器电脑已开机、能上网（局域网内即可）</li>
+  <li>知道服务器的 IP（在服务器上按 <span class="kbd">Win</span>+<span class="kbd">R</span> 输入 <code>cmd</code>，再输入 <code>ipconfig</code>，看「IPv4 地址」）</li>
+  <li>手上有管理员权限（安装时会弹 UAC 窗口，点「是」）</li>
+  <li>电脑上<strong>没有</strong>装官方 RustDesk 客户端（装了要先卸载，否则端口打架）</li>
+  <li>杀毒软件/安全软件已放行，或安装时允许它弹的提示</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s2"><span class="no">3</span>安装服务器（只做一次）</h2>
+
+<div class="step">
+  <div class="h">第 1 步：把安装包拷到服务器电脑</div>
+  <p>用 U 盘、共享目录、微信文件传输都行。<strong>拷贝整个文件夹</strong>（含 <code>1-服务器端</code>、
+  <code>2-客户端</code>、<code>server.txt</code>），放到例如 <code>D:\1211部署\</code>。
+  建议先解压成文件夹再用，不要在压缩包里直接双击运行。</p>
+</div>
+
+<div class="step">
+  <div class="h">第 2 步：运行「一键安装服务器.cmd」</div>
+  <p>进入 <code>1-服务器端</code> 文件夹，找到 <span class="ui">一键安装服务器.cmd</span>，
+  <strong>右键 → 以管理员身份运行</strong>（直接双击也行，它会自己申请管理员权限）。</p>
+  <p>会弹出一个黑色窗口，自动完成 7 件事：</p>
+  <ol>
+    <li>停掉旧版本（如果之前装过）</li>
+    <li>把程序复制到 <code>C:\ProgramData\1211Remote</code></li>
+    <li>按本机 IP 生成启动脚本</li>
+    <li>注册 4 个开机自启的系统任务</li>
+    <li>打开防火墙端口</li>
+    <li>启动三个服务</li>
+    <li>自检端口并打印结果</li>
+  </ol>
+  <p>全程约 30 秒～1 分钟，不需要联网。看到下面这样的结尾就成功了：</p>
+<pre>  服务器已就绪，请把下面两行抄给「客户端」安装时用：
+    服务器地址：192.0.2.1
+    服务器公钥：REPLACE_WITH_YOUR_HBBS_PUBLIC_KEY
+
+  管理后台（浏览器打开）：http://192.0.2.1:5180/admin
+  还没有管理账号 —— 请运行同目录的「创建管理账号.cmd」</pre>
+</div>
+
+<div class="step">
+  <div class="h">第 3 步：把这两行字抄下来</div>
+  <p><strong>服务器地址</strong>和<strong>服务器公钥</strong>后面装客户端要用。地址就是这台服务器的局域网 IP，
+  公钥是一串以 <code>=</code> 结尾的字符。</p>
+  <p class="small">找不到也没关系：随时运行 <span class="ui">检查服务器状态.cmd</span>，这两行会再显示一遍。</p>
+</div>
+
+<h3>装完之后，服务器上发生了什么</h3>
+<table>
+  <thead><tr><th>项目</th><th>内容</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>程序目录</td><td><code>C:\ProgramData\1211Remote</code></td><td>系统隐藏目录，不用管</td></tr>
+    <tr><td>后台任务</td><td><code>1211Remote-hbbs</code> / <code>-hbbr</code> / <code>-Account</code> / <code>-Watchdog</code></td>
+        <td>在「任务计划程序」里能看到，开机自动启动</td></tr>
+    <tr><td>看门狗</td><td>每 5 分钟检查一次</td><td>某个服务意外退出会自动重新拉起</td></tr>
+    <tr><td>日志</td><td><code>C:\ProgramData\1211Remote\logs</code></td><td>出问题时把这里的文件发给维护人员</td></tr>
+    <tr><td>账号数据库</td><td><code>C:\ProgramData\1211Remote\account\data\lanrc.db</code></td><td>账号和设备列表都在这，<strong>不要删</strong></td></tr>
+  </tbody>
+</table>
+
+<div class="box tip">
+  <p><b>为什么用「计划任务」而不是「Windows 服务」？</b>因为要在开机、无人登录的情况下也能自动跑起来，
+  计划任务以 SYSTEM 身份运行最稳；而且出问题能直接在「任务计划程序」里看到状态，方便排查。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s3"><span class="no">4</span>创建管理账号</h2>
+
+<p>账号的作用：登录后能看到「自己名下的设备列表」，多个人同时用一个账号也能各自发起连接。
+不登录也能用（直接用 ID 连），但登录后更好用。</p>
+
+<div class="step">
+  <div class="h">运行「创建管理账号.cmd」</div>
+  <p>在 <code>1-服务器端</code> 文件夹里，右键 → 以管理员身份运行 <span class="ui">创建管理账号.cmd</span>。</p>
+  <ul>
+    <li>提示「请输入用户名」→ 例如 <code>admin</code></li>
+    <li>提示「请输入密码」→ 至少 8 位，建议字母+数字（输入时不显示，是正常的）</li>
+    <li>看到「创建成功！」就好了</li>
+  </ul>
+</div>
+
+<div class="box warn">
+  <p><b>第一个账号自动是管理员。</b>之后再建的账号是普通账号。用户名不能重复——
+  重复了会提示失败，换个名字即可。密码忘了没法找回，只能重新建一个账号。</p>
+</div>
+
+<p>管理后台（可选）：在浏览器打开 <code>http://服务器IP:5180/admin</code>，用刚建的账号登录，
+可以看用户、设备和在线状态。这个后台是辅助查看用的，日常操作都在客户端里。</p>
+
+<!-- ============================================================ -->
+<h2 id="s4"><span class="no">5</span>让客户端知道服务器在哪</h2>
+
+<p>只做一次：用记事本打开压缩包根目录的 <code>server.txt</code>，把 <code>ServerIP=</code> 后面改成
+第 3 步抄下来的服务器地址，保存。</p>
+
+<pre><span class="c"># 服务器 IP（装服务器那台电脑的 IP，例如 192.0.2.1）</span>
+ServerIP=192.0.2.1
+
+<span class="c"># 服务器公钥（服务器装好后会显示；服务器换过密钥时才需要改）</span>
+ServerKey=REPLACE_WITH_YOUR_HBBS_PUBLIC_KEY</pre>
+
+<p>这个文件是给「一键安装客户端」读的。改完就不管了，后面每台电脑装客户端都会自动用这个地址。</p>
+
+<div class="box tip">
+  <p><b>提示：</b>如果安装时忘了改 <code>server.txt</code>，客户端装完会显示 <code>Not ready</code>。
+  这时改好 <code>server.txt</code>，再在每台电脑上运行一次 <span class="ui">2-客户端\设置服务器地址.cmd</span> 就行，不用重装。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s5"><span class="no">6</span>安装客户端（每台被控电脑）</h2>
+
+<h3>6.1 单台安装（最常见）</h3>
+
+<div class="step">
+  <div class="h">第 1 步：拷到目标电脑</div>
+  <p>把整个<strong>部署文件夹</strong>拷过去（U 盘、共享目录都行）。只需要 <code>2-客户端</code> 目录和
+  根目录的 <code>server.txt</code>，但整个拷最省事。</p>
+</div>
+
+<div class="step">
+  <div class="h">第 2 步：运行「一键安装客户端.cmd」</div>
+  <p>进入 <code>2-客户端</code>，右键 <span class="ui">一键安装客户端.cmd</span> → 以管理员身份运行。</p>
+  <p>脚本自动完成 7 件事：</p>
+  <ol>
+    <li>停掉正在运行的旧程序（避免文件被占用）</li>
+    <li>复制程序到 <code>C:\Program Files\1211Remote</code></li>
+    <li>写版本信息</li>
+    <li>注册并启动后台服务（开机自启、无人登录也能被控）</li>
+    <li>建桌面图标（1 个）+ 开始菜单（「1211远程」「卸载 1211远程」）</li>
+    <li>注册「设置 → 应用」里的卸载项（静默卸载，结束时弹「谢谢使用！」）</li>
+    <li>把服务器地址和公钥写进客户端配置</li>
+  </ol>
+  <p>最后看到这一屏就成功了，并且会自动打开客户端：</p>
+<pre>============================== 安装完成 ==============================
+  后台服务   1211Remote = Running / Automatic
+  主程序     C:\Program Files\1211Remote\1211Remote.exe
+  桌面图标   C:\Users\Public\Desktop\1211远程.lnk  True
+  卸载方式   设置 → 应用 → 1211远程 → 卸载（或开始菜单「卸载 1211远程」）
+=====================================================================</pre>
+</div>
+
+<div class="step">
+  <div class="h">第 3 步：确认「Ready」</div>
+  <p>客户端打开后，看窗口<strong>最下面一行</strong>：</p>
+  <ul>
+    <li><strong style="color:#1a7f4b">绿色 Ready</strong> —— 已连上服务器，能用</li>
+    <li><strong style="color:#c02b2b">红色 Not ready</strong> —— 没连上，看 <a href="#s7">第 7 章 Q1</a></li>
+  </ul>
+  <p>同时左栏会显示这台电脑的 <span class="ui">ID</span>（9 位数）和 <span class="ui">One-time password</span>（一次性密码），
+  把这两个给对方，对方就能连进来。</p>
+</div>
+
+<h3>6.2 批量安装（多台电脑）</h3>
+
+<h4>方式一：共享目录逐台点（最稳，推荐给几十台以内）</h4>
+<ol>
+  <li>把整个部署文件夹放到服务器的一个共享里，例如 <code>\\192.0.2.1\部署\1211远程配置部署</code>。</li>
+  <li>在每台电脑的资源管理器地址栏输入上面的共享路径，进入 <code>2-客户端</code>。</li>
+  <li>右键 <span class="ui">一键安装客户端.cmd</span> → 以管理员身份运行。</li>
+</ol>
+
+<h4>方式二：命令行静默安装（会写脚本的人用）</h4>
+<pre>powershell -NoProfile -ExecutionPolicy Bypass -File "\\192.0.2.1\部署\1211远程配置部署\2-客户端\install-client.ps1" -Server 192.0.2.1 -NoLaunch</pre>
+<p>参数说明：</p>
+<table>
+  <thead><tr><th>参数</th><th>作用</th></tr></thead>
+  <tbody>
+    <tr><td><code>-Server 192.0.2.1</code></td><td>指定服务器地址（不填则读 server.txt）</td></tr>
+    <tr><td><code>-Key REPLACE_WITH_YOUR_HBBS_PUBLIC_KEY</code></td><td>指定服务器公钥（不填则读 server.txt）</td></tr>
+    <tr><td><code>-Target D:\Apps\1211Remote</code></td><td>装到别的目录（默认 Program Files）</td></tr>
+    <tr><td><code>-SkipServerConfig</code></td><td>只装程序，不写服务器地址</td></tr>
+    <tr><td><code>-NoLaunch</code></td><td>装完不自动打开客户端</td></tr>
+  </tbody>
+</table>
+
+<div class="box warn">
+  <p><b>批量安装注意三点：</b>① 必须以管理员身份执行；② 每台电脑登录的账号不同不影响使用，
+  但配置写在「当前用户」下，多用户电脑建议再用 <span class="ui">设置服务器地址.cmd</span>（它会写全部用户）；
+  ③ 装完建议重启一次，让后台服务跟着系统正常启动。</p>
+</div>
+
+<h3>6.3 升级到新版本</h3>
+<p>直接用新的 <code>2-客户端</code> 覆盖安装一遍即可，不需要先卸载：账号登录态、设备列表、服务器地址都保留。
+服务会重启，正在被远程的会话会中断。</p>
+
+<!-- ============================================================ -->
+<h2 id="s6"><span class="no">7</span>日常使用</h2>
+
+<h3>7.1 界面看哪里</h3>
+<table>
+  <thead><tr><th>位置</th><th>显示什么</th></tr></thead>
+  <tbody>
+    <tr><td>左栏顶部卡片</td><td>登录状态。未登录显示 <span class="ui">Login</span>；登录后显示头像和用户名，右侧「⋮」有 Logout / Switch account</td></tr>
+    <tr><td>Your Desktop</td><td>本机的 <strong>ID</strong>（给对方，对方才能连你）和 <strong>一次性密码</strong>（每次连接后可能变化）</td></tr>
+    <tr><td>Control Remote Desktop</td><td>输入对方的 ID，点 <span class="ui">Connect</span> 发起连接</td></tr>
+    <tr><td>右侧列表</td><td>最近连接的设备（登录后是账号名下的设备），点卡片可直接连</td></tr>
+    <tr><td>底部状态条</td><td>绿色 Ready = 一切正常；红色 = 没连上服务器</td></tr>
+  </tbody>
+</table>
+
+<h3>7.2 控制别人的电脑</h3>
+<ol>
+  <li>让对方打开客户端，把左栏的 <strong>ID</strong> 和 <strong>One-time password</strong> 念给你。</li>
+  <li>你在 <span class="ui">Control Remote Desktop</span> 输入框填对方 ID，点 <span class="ui">Connect</span>。</li>
+  <li>对方屏幕上会弹「是否接受远程控制」，对方点同意。</li>
+  <li>连上后就是对方的桌面；窗口顶部有工具栏，可以切换显示器、发文件、开语音等。</li>
+</ol>
+
+<h3>7.3 账号：登录 / 记住登录 / 退出 / 换账号</h3>
+<ul>
+  <li><strong>首次登录</strong>：新装好的电脑打开客户端是<strong>未登录状态</strong>（左栏卡片显示
+      <span class="ui">Login</span>），不会自带任何账号，点它填用户名密码即可。</li>
+  <li><strong>记住登录</strong>：登录成功一次后，本机会记住这个账号，以后开机/重启客户端
+      <strong>直接进入账号</strong>，不用再输密码。想让某台电脑换人使用，才需要退出。</li>
+  <li><strong>退出登录</strong>：点卡片右侧「⋮」→ <span class="ui">Logout</span> → 确认。
+      注意：退出会<strong>同时清空本机的「最近设备」记录</strong>，并<strong>取消记住的登录状态</strong>
+      （这是设计如此，防止共用电脑泄露历史）；下次打开会回到未登录状态。</li>
+  <li><strong>换账号</strong>：点「⋮」→ <span class="ui">Switch account</span>，会先退出当前账号再弹出登录框。</li>
+</ul>
+
+<h3>7.4 固定密码（不想每次报一次性密码）</h3>
+<p>客户端 → 设置（齿轮）→ 安全 → 勾选「使用固定密码」→ 设置一个强密码。设置后对方只要 ID + 这个固定密码
+就能连，适合「自己远程自己办公室电脑」这类场景。</p>
+
+<!-- ============================================================ -->
+<h2 id="s7"><span class="no">8</span>常见问题排查</h2>
+
+<h3>Q1. 客户端底部是红色 <code>Not ready. Please check your connection</code></h3>
+<p>意思是「客户端连不上本机的后台服务」。按顺序试：</p>
+<ol>
+  <li>在「服务」里看有没有 <code>1211Remote</code>，状态是不是「正在运行」。
+      没有或已停止 → 管理员运行 <code>net start 1211Remote</code>，或重新运行一次「一键安装客户端.cmd」。</li>
+  <li>如果这台电脑上装过官方 RustDesk → 两个程序抢同样的端口（21115-21119），先彻底卸载官方版再重装本客户端。</li>
+  <li>如果只有<em>个别</em>电脑红字、其他都正常 → 多半是这台电脑的服务器地址没写对，
+      运行 <span class="ui">设置服务器地址.cmd</span>，或检查 <code>server.txt</code>。</li>
+  <li>如果<em>全部</em>电脑都红字 → 服务器那台出问题了，去服务器上运行 <span class="ui">检查服务器状态.cmd</span>。</li>
+</ol>
+
+<h3>Q2. 服务器那台电脑重启后，客户端连不上</h3>
+<p>正常情况下看门狗会在 5 分钟内自动把服务拉起来。着急就去服务器上运行
+<span class="ui">1-服务器端\启动全部服务.cmd</span>，再运行 <span class="ui">检查服务器状态.cmd</span> 确认端口是 OK。</p>
+
+<h3>Q3. 一直显示「正在连接」，最后超时</h3>
+<ul>
+  <li>两台电脑是不是在同一个局域网？跨网段需要端口映射（附录 A）。</li>
+  <li>服务器 IP 改过没有？（最常见原因）→ 改 <code>server.txt</code> 后重新运行「设置服务器地址.cmd」。</li>
+  <li>对方电脑是不是关机/睡眠了？</li>
+  <li>对方的 Windows 防火墙是否拦截？让对方运行一次客户端安装脚本可以修复端口规则。</li>
+</ul>
+
+<h3>Q4. 双击「一键安装」闪一下就没了</h3>
+<p>被杀毒软件/安全卫士拦了。到杀毒软件的「拦截记录」里点允许，或临时关闭防护再装。
+也可以在文件上右键 → 属性 → 勾选「解除锁定」→ 确定，再运行。</p>
+
+<h3>Q5. 提示「缺少 VCRUNTIME140.dll」或「MSVCP140.dll」</h3>
+<p>这台电脑缺微软 VC++ 运行库。装一下「Microsoft Visual C++ 2015-2022 Redistributable (x64)」，
+下载地址见 <a href="#c">附录 C</a>，装完重新打开客户端即可。</p>
+
+<h3>Q6. 桌面出现两个图标 / 卸载找不到入口</h3>
+<p>本版本正常只有一个公共桌面图标。如果出现两个，删掉用户桌面那个（<code>%USERPROFILE%\Desktop</code>）。
+卸载入口在：设置 → 应用 → 1211远程 → 卸载，或开始菜单「卸载 1211远程」。</p>
+
+<h3>Q7. 忘记账号密码了</h3>
+<p>账号密码无法找回。用 <span class="ui">创建管理账号.cmd</span> 建一个新用户名（如 <code>admin2</code>）顶替使用。
+如果必须删掉旧账号，需要维护人员在服务器上操作数据库。</p>
+
+<h3>Q8. 服务器磁盘/内存占用会不会越来越大</h3>
+<p>服务端只存 ID 和账号数据，正常几十 MB 级别；日志在 <code>C:\ProgramData\1211Remote\logs</code>，
+长期运行可按月清空（停服务→清空 hbbs.log / hbbr.log / account.log→启动服务）。
+客户端不留录像，只有缩略图缓存。</p>
+
+<h3>Q9. 能不能控制外网的电脑（比如出差在酒店）</h3>
+<p>可以，但需要在服务器所在网络做端口映射，把 21115-21119（TCP）、21116（UDP）、5180/21114（TCP）
+映射到服务器 IP，然后客户端的「服务器地址」填公网 IP 或域名。这属于高级部署，请让网管操作。</p>
+
+<h3>Q10. 客户端被控时对方屏幕一直黑 / 画面卡</h3>
+<ul>
+  <li>被控电脑启用了独显/虚拟机显卡 → 在设置 → 显示里关闭「硬件加速」试试。</li>
+  <li>网络差 → 连接窗口里调低画质（工具栏「显示」→「画质」）。</li>
+  <li>被控电脑锁屏/休眠 → 设置电源选项，让它不睡眠。</li>
+</ul>
+
+<h3>Q11. 提示「不能连接本机」</h3>
+<p>这是本版本的防呆设计：填自己的 ID 会无限镜像，所以直接拦下。请填对方的 ID。</p>
+
+<h3>Q12. 想让客户端只连我们的服务器，绝对不连官方</h3>
+<p>安装脚本已经把 <code>custom-rendezvous-server</code> 和 <code>key</code> 写死到配置文件，
+客户端不会回落到官方服务器。确认方法：客户端 → 设置 → 网络，看「ID/中继服务器」栏是否是我们服务器的地址。</p>
+
+<!-- ============================================================ -->
+<h2 id="s8"><span class="no">9</span>换服务器 / 迁移到新电脑</h2>
+
+<p>场景：服务器旧了要换、或者 IP 段要调整。</p>
+
+<h3>9.1 要带走哪些东西</h3>
+<table>
+  <thead><tr><th>文件</th><th>为什么必须带</th></tr></thead>
+  <tbody>
+    <tr><td><code>C:\ProgramData\1211Remote\hbbs\id_ed25519</code><br><code>...\id_ed25519.pub</code></td>
+        <td>服务器密钥。换了密钥所有客户端都要重新配置公钥</td></tr>
+    <tr><td><code>C:\ProgramData\1211Remote\account\data\</code></td>
+        <td>账号数据库（lanrc.db、jwt.secret）。不带就没了账号</td></tr>
+  </tbody>
+</table>
+<p>其他都可重新生成。</p>
+
+<h3>9.2 迁移步骤</h3>
+<ol>
+  <li>旧服务器上运行 <span class="ui">停止全部服务.cmd</span>。</li>
+  <li>把上面两个东西复制到新电脑的同一个部署包里（覆盖 <code>1-服务器端\hbbs\id_ed25519*</code>；
+      账号数据库在安装后再拷进 <code>C:\ProgramData\1211Remote\account\data\</code>）。</li>
+  <li>新电脑上运行 <span class="ui">一键安装服务器.cmd</span>。它会检测到已有密钥并<strong>保留</strong>，不会覆盖。</li>
+  <li>把账号数据库拷到 <code>C:\ProgramData\1211Remote\account\data\</code>，然后运行
+      <span class="ui">启动全部服务.cmd</span>。</li>
+  <li>如果新服务器 IP 变了：改 <code>server.txt</code>，然后在每台客户端运行
+      <span class="ui">2-客户端\设置服务器地址.cmd</span>。</li>
+</ol>
+
+<div class="box warn">
+  <p><b>IP 变更后，服务器端的 <code>run-hbbs.cmd</code> 也要跟着变。</b>重新运行一次
+  <span class="ui">一键安装服务器.cmd</span> 就会自动按新 IP 重写（密钥和数据库不受影响）。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s9"><span class="no">10</span>卸载</h2>
+
+<h3>10.1 卸载客户端</h3>
+<p>三种方式任选：</p>
+<ol>
+  <li>设置 → 应用 → 找到「1211远程」→ 卸载</li>
+  <li>开始菜单 →「卸载 1211远程」</li>
+  <li>运行 <span class="ui">2-客户端\卸载客户端.cmd</span></li>
+</ol>
+<p>全程安静执行（不会闪黑窗），结束时弹一个「谢谢使用！」。
+它会清掉：程序目录、后台服务、开机自启、桌面与开始菜单快捷方式、本机配置缓存。</p>
+
+<h3>10.2 卸载服务器</h3>
+<p>服务器端没有做「一键卸载」（避免误操作把账号数据删了）。要停用的话：</p>
+<ol>
+  <li>运行 <span class="ui">1-服务器端\停止全部服务.cmd</span>。</li>
+  <li>「任务计划程序」里删除 <code>1211Remote-hbbs</code>、<code>-hbbr</code>、<code>-Account</code>、<code>-Watchdog</code> 四个任务。</li>
+  <li>需要彻底清除时，再删除 <code>C:\ProgramData\1211Remote</code> 目录（<strong>账号数据会一起没</strong>）。</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="a"><span class="no">A</span>附录 A：端口一览</h2>
+
+<table>
+  <thead><tr><th>端口</th><th>协议</th><th>属于</th><th>用途</th><th>需要对外开放？</th></tr></thead>
+  <tbody>
+    <tr><td>21115</td><td>TCP</td><td>hbbs</td><td>NAT 类型测试</td><td>局域网内：不需要</td></tr>
+    <tr><td>21116</td><td>TCP + UDP</td><td>hbbs</td><td>ID 注册与信令（<strong>最关键</strong>）</td><td>局域网内：不需要</td></tr>
+    <tr><td>21117</td><td>TCP</td><td>hbbr</td><td>中继转发</td><td>局域网内：不需要</td></tr>
+    <tr><td>21118</td><td>TCP</td><td>hbbs</td><td>网页客户端信令</td><td>可选</td></tr>
+    <tr><td>21119</td><td>TCP</td><td>hbbr</td><td>网页客户端中继</td><td>可选</td></tr>
+    <tr><td>5180</td><td>TCP</td><td>账号服务</td><td>账号接口 + 管理后台</td><td>局域网内：不需要</td></tr>
+    <tr><td>21114</td><td>TCP</td><td>账号服务</td><td>客户端登录用的兼容接口</td><td>局域网内：不需要</td></tr>
+  </tbody>
+</table>
+
+<p class="small">安装脚本已自动在 Windows 防火墙放行以上端口（域/专用网络）。跨网段或走公网时，
+需要在路由器/云安全组上做端口映射：TCP 21115-21119、5180、21114 + UDP 21116。</p>
+
+<!-- ============================================================ -->
+<h2 id="b"><span class="no">B</span>附录 B：目录结构与文件清单</h2>
+
+<h3>B.1 安装包结构</h3>
+<pre>1211远程配置部署\
+├─ 先读我.txt                  <span class="c">← 3 分钟速览</span>
+├─ 安装说明.html               <span class="c">← 本文件</span>
+├─ server.txt                  <span class="c">← 服务器地址 + 公钥（装客户端前改这里）</span>
+├─ 1-服务器端\
+│   ├─ 一键安装服务器.cmd       <span class="c">← 管理员运行</span>
+│   ├─ 创建管理账号.cmd
+│   ├─ 检查服务器状态.cmd
+│   ├─ 启动全部服务.cmd / 停止全部服务.cmd
+│   ├─ install-server.ps1 / create-account.ps1 / check-server.ps1
+│   ├─ hbbs\                    <span class="c">hbbs.exe / hbbr.exe / id_ed25519(.pub) / rustdesk-utils.exe</span>
+│   ├─ account\                 <span class="c">server.mjs / proapi.mjs / admin\</span>
+│   ├─ runtime\node.exe         <span class="c">Node 22.23.5（已内置，不用另装）</span>
+│   ├─ scripts\                 <span class="c">run-hbbs.cmd / run-hbbr.cmd / run-account.cmd / start-all.cmd</span>
+│   └─ tasks\                   <span class="c">4 个计划任务定义（开机自启）</span>
+└─ 2-客户端\
+    ├─ 一键安装客户端.cmd       <span class="c">← 管理员运行</span>
+    ├─ 设置服务器地址.cmd
+    ├─ 卸载客户端.cmd
+    ├─ install-client.ps1 / set-server.ps1 / create-shortcuts.ps1 / apply-uninstall-entry.ps1
+    ├─ builddate.txt
+    └─ app\                     <span class="c">客户端全部文件（1211Remote.exe、librustdesk.dll、data\ 等 94 个文件）</span></pre>
+
+<h3>B.2 装好之后的位置</h3>
+<table>
+  <thead><tr><th>角色</th><th>路径</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="4">服务器</td><td><code>C:\ProgramData\1211Remote\</code></td><td>服务端全部程序</td></tr>
+    <tr><td><code>...\logs\</code></td><td>hbbs.log / hbbr.log / account.log</td></tr>
+    <tr><td><code>...\account\data\lanrc.db</code></td><td>账号与设备数据库</td></tr>
+    <tr><td><code>...\hbbs\id_ed25519(.pub)</code></td><td>服务器密钥（备份重点）</td></tr>
+    <tr><td rowspan="4">客户端</td><td><code>C:\Program Files\1211Remote\</code></td><td>客户端程序（94 个文件）</td></tr>
+    <tr><td><code>%APPDATA%\1211Remote\config\1211Remote2.toml</code></td><td>服务器地址与公钥写在这里</td></tr>
+    <tr><td><code>%APPDATA%\1211Remote\log\</code></td><td>客户端日志</td></tr>
+    <tr><td><code>C:\Users\Public\Desktop\1211远程.lnk</code></td><td>桌面图标</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="c"><span class="no">C</span>附录 C：如果要从网上下载</h2>
+
+<p>本包已经内置全部程序，正常安装<strong>不需要联网</strong>。只有在文件丢失或要装新版本时才需要下载：</p>
+
+<table>
+  <thead><tr><th>要下载的东西</th><th>地址</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>RustDesk 服务端（hbbs / hbbr）</td>
+        <td><code>https://github.com/rustdesk/rustdesk-server/releases</code></td>
+        <td>选 <code>rustdesk-server-windows-x86_64.zip</code>，解压得到 <code>hbbs.exe</code>、<code>hbbr.exe</code>，
+            放进 <code>1-服务器端\hbbs\</code></td></tr>
+    <tr><td>Node.js 运行时</td>
+        <td><code>https://nodejs.org/zh-cn/download</code></td>
+        <td>要 v22 以上的 Windows x64 <strong>压缩包</strong>（zip），只要里面的 <code>node.exe</code>，
+            改名放到 <code>1-服务器端\runtime\node.exe</code></td></tr>
+    <tr><td>VC++ 运行库（客户端缺 dll 时）</td>
+        <td><code>https://aka.ms/vs/17/release/vc_redist.x64.exe</code></td>
+        <td>微软官方，装完重启</td></tr>
+    <tr><td>客户端 1211Remote</td>
+        <td>内部构建，不在公网发布</td>
+        <td>找维护人员要最新 <code>2-客户端\app</code> 目录</td></tr>
+  </tbody>
+</table>
+
+<div class="box warn">
+  <p><b>下载的 Node 必须是 22 或更高版本。</b>账号服务用了 Node 内置的 SQLite 模块（<code>node:sqlite</code>），
+  低版本会直接报错起不来。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="d"><span class="no">D</span>附录 D：命令行速查（维护人员）</h2>
+
+<h3>D.1 服务器</h3>
+<pre><span class="c"># 装/修复服务器（自动检测本机 IP，保留已有密钥与数据库）</span>
+powershell -ExecutionPolicy Bypass -File install-server.ps1
+powershell -ExecutionPolicy Bypass -File install-server.ps1 -ServerIP 192.0.2.1
+powershell -ExecutionPolicy Bypass -File install-server.ps1 -InstallDir D:\1211Server
+
+<span class="c"># 建账号（第一个自动是管理员）</span>
+node server.mjs create-user admin 强密码 admin
+
+<span class="c"># 状态自检 / 启停</span>
+powershell -ExecutionPolicy Bypass -File check-server.ps1
+Start-ScheduledTask -TaskName 1211Remote-hbbs
+Stop-ScheduledTask  -TaskName 1211Remote-Watchdog
+
+<span class="c"># 端口是否在听</span>
+Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 21115,21116,21117,21118,21119,5180,21114</pre>
+
+<h3>D.2 客户端</h3>
+<pre><span class="c"># 装客户端（指定服务器）</span>
+powershell -ExecutionPolicy Bypass -File install-client.ps1 -Server 192.0.2.1 -NoLaunch
+
+<span class="c"># 只改服务器地址（写当前用户；-AllUsers 写全部用户）</span>
+powershell -ExecutionPolicy Bypass -File set-server.ps1 -Server 192.0.2.1 -AllUsers
+
+<span class="c"># 服务状态</span>
+Get-Service 1211Remote
+Start-Service 1211Remote
+
+<span class="c"># 看配置里写的是哪个服务器</span>
+Get-Content "$env:APPDATA\1211Remote\config\1211Remote2.toml" | Select-String "custom-rendezvous|^key"</pre>
+
+<!-- ============================================================ -->
+<h2 id="e"><span class="no">E</span>附录 E：更换服务器密钥（高级）</h2>
+
+<p>本包带着一套现成密钥（<code>1-服务器端\hbbs\id_ed25519</code>）。给不同单位做独立部署时，建议每家一套，
+避免共用同一密钥。</p>
+
+<ol>
+  <li>在服务器上运行：
+<pre>cd C:\ProgramData\1211Remote\hbbs
+rustdesk-utils.exe genkeypair</pre>
+  会打印两行：<code>Public Key: ...</code> 和 <code>Secret Key: ...</code>。</li>
+  <li>把 Public Key 保存成 <code>id_ed25519.pub</code>，Secret Key 保存成 <code>id_ed25519</code>
+      （放在同一目录，UTF-8 无 BOM，末尾带一个换行）。</li>
+  <li>运行 <span class="ui">启动全部服务.cmd</span> 重启服务。</li>
+  <li>把新的 Public Key 填进 <code>server.txt</code> 的 <code>ServerKey=</code>，
+      然后在每台客户端运行 <span class="ui">设置服务器地址.cmd</span>。</li>
+</ol>
+
+<div class="box danger">
+  <p><b>换密钥前先备份</b> <code>id_ed25519</code> 和 <code>id_ed25519.pub</code>。
+  密钥一换，所有还在用旧公钥的客户端都连不上，必须逐台重新配置。</p>
+</div>
+
+<footer>
+  <p>1211远程 · 配置部署安装说明 · 2026-12-14 · 内部资料，请勿外传</p>
+  <p>遇到本文件没写的情况：把 <code>C:\ProgramData\1211Remote\logs</code>（服务器）或
+  <code>%APPDATA%\1211Remote\log</code>（客户端）的日志发给维护人员，并说明「哪一步、看到什么报错」。</p>
+</footer>
+
+</div>
+</body>
+</html>

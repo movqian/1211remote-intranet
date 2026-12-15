@@ -1,0 +1,13 @@
+# 仓库内文件按原始字节保存：.ps1 为 UTF-8 BOM + CRLF、.cmd 为 CRLF、txt 为 BOM，
+# 不能让 Git 做行尾/编码归一化，否则 Windows 脚本会乱码或解析失败。
+* -text
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary

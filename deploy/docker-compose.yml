@@ -1,0 +1,46 @@
+# 1211远程 · 服务端部署（192.0.2.1）
+#
+#   cd deploy
+#   docker compose up -d hbbs hbbr
+#   cat data/id_ed25519.pub                       # 填到客户端配置的 key
+#   docker compose run --rm account node server.mjs create-user admin '<强密码>' admin
+#   docker compose up -d account
+#
+# 说明：
+# - hbbs / hbbr 用 host 网络（打洞需要直通 UDP 21116）。仅 Linux 可用；
+#   Docker Desktop for Windows 的 host 模式不生效，那就在 Windows 上直接跑官方 exe。
+# - account 走 bridge，只暴露 5180。
+
+services:
+  hbbs:
+    image: rustdesk/rustdesk-server:latest
+    container_name: lanrc-hbbs
+    command: hbbs -r 192.0.2.1:21117
+    network_mode: host
+    volumes:
+      - ./data:/root
+    restart: unless-stopped
+
+  hbbr:
+    image: rustdesk/rustdesk-server:latest
+    container_name: lanrc-hbbr
+    command: hbbr
+    network_mode: host
+    volumes:
+      - ./data:/root
+    restart: unless-stopped
+
+  account:
+    image: node:22-alpine
+    container_name: lanrc-account
+    working_dir: /app
+    command: node server.mjs
+    ports:
+      - "5180:5180"
+    volumes:
+      - ../account-server:/app
+      - ./account-data:/app/data
+    environment:
+      PORT: "5180"
+      HOST: "0.0.0.0"
+    restart: unless-stopped

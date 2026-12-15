@@ -1,0 +1,49 @@
+# ---- 构建产物 / 本地依赖 ----
+/src/target/
+/src/flutter/build/
+/src/flutter/.dart_tool/
+/src/flutter/windows/flutter/ephemeral/
+/src/flutter/windows/flutter/ephemeral_toolchain/
+/src/logs/
+/src/fastlane/
+/src/libs/portable/data.bin
+/src/libs/portable/app_metadata.toml
+/src/libs/portable/bin/
+/src/libs/portable/target/
+/src-pkg/
+
+# ---- 本地部署产物 / 备份 / 日志 / 会话数据（不要入库） ----
+/.backup/
+/.workbuddy/
+/logs/
+/deploy/便携版/
+/deploy/server-bin/
+/deploy/1211远程配置部署/1-服务器端/runtime/
+/deploy/1211远程配置部署/1-服务器端/hbbs/
+/deploy/1211远程配置部署/2-客户端/app/
+/deploy/uninstall-1211remote.exe
+/deploy/uninstall-1211remote.pdb
+
+# ---- 运行期数据与密钥（绝不入库） ----
+/account-server/data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+jwt.secret
+id_ed25519
+*.pfx
+*.p12
+*.key
+.env
+
+# ---- 发布成品（走 GitHub Releases） ----
+/1211Remote-*.exe
+/1211Remote-*.zip
+/1211远程配置部署.zip
+
+# ---- 上游 hbb_common 测试用的自签证书/私钥（公开测试夹具）----
+# 不随快照入库，避免触发 GitHub 私钥推送保护；跑 hbb_common 的 websocket 测试时从上游取回即可
+src/libs/hbb_common/tests/data/websocket-key.pem
+src/libs/hbb_common/tests/data/websocket-cert.pem
