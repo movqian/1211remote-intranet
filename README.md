@@ -123,7 +123,9 @@ node scripts/test-proapi-remember.mjs         # 记住登录与 token 吊销（1
 
 ## Releases 内容
 
-- `1211Remote-1.5.5-portable.exe`：单文件便携版客户端
+发布页：**[v1.5.5](https://github.com/movqian/1211remote-intranet/releases/tag/v1.5.5)**
+
+- `1211Remote-1.5.5-portable.exe`：单文件便携版客户端（SHA256 `637b504e941c7e27de58fca1ea2f3931c1fd90c458f5ac0882d68fa147afd4ee`）
 - `1211Remote-1.5.5-portable.zip`：便携版目录压缩包（exe 被杀软误报时的备选）
 - `1211远程配置部署.zip`：服务器端 + 客户端一体化部署包（含说明文档、hbbs/hbbr、Node 运行时、计划任务）
 
