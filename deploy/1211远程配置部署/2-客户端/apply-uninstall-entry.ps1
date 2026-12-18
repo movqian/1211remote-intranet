@@ -52,7 +52,7 @@ $uninstallKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$AppN
 New-Item -Path $uninstallKey -Force | Out-Null
 $sizeKb = [int](((Get-ChildItem $Target -Recurse -File | Measure-Object -Property Length -Sum).Sum) / 1KB)
 Set-ItemProperty -Path $uninstallKey -Name 'DisplayName' -Value $DisplayName
-Set-ItemProperty -Path $uninstallKey -Name 'DisplayVersion' -Value '1.5.5'
+Set-ItemProperty -Path $uninstallKey -Name 'DisplayVersion' -Value '1.5.9'
 Set-ItemProperty -Path $uninstallKey -Name 'Publisher' -Value $AppName
 Set-ItemProperty -Path $uninstallKey -Name 'DisplayIcon' -Value $exeTarget
 Set-ItemProperty -Path $uninstallKey -Name 'InstallLocation' -Value $Target

@@ -32,8 +32,8 @@ $MirrorRustup  = 'https://rsproxy.cn'
 $MirrorFlutter = 'https://storage.flutter-io.cn'
 $MirrorGh      = 'https://gh-proxy.com/'    # 用法：$MirrorGh + 'https://github.com/...'
 
-# 本机 git 只在 WorkBuddy 自带的 PortableGit 里，不在系统 PATH。
-$GitExe = 'C:\Users\Administrator\.workbuddy\binaries\PortableGit\versions\1.3.0\mingw64\bin\git.exe'
+# 本机 git 使用 PortableGit（按实际安装路径修改），不在系统 PATH。
+$GitExe = 'C:\Program Files\Git\cmd\git.exe'
 if (-not (Test-Path $GitExe)) {
     $c = Get-Command git -ErrorAction SilentlyContinue
     if ($c) { $GitExe = $c.Source }
@@ -210,7 +210,7 @@ function Install-Vcpkg {
     # 在 src 目录执行，vcpkg 会读 vcpkg.json 装齐 aom/libjpeg-turbo/libsodium/
     # opus/libvpx/libyuv/mfx-dispatch/ffmpeg（含 amf/nvcodec/qsv）。
     Write-Warn '这一步最慢（1–2 小时，ffmpeg/libvpx 会真的编译），可以另开窗口跑：'
-    Write-Host "    cd C:\Users\Administrator\WorkBuddy\2026-12-11-14-10-10\src"
+    Write-Host "    cd C:\1211Remote-build\repo\src"
     Write-Host "    $vroot\vcpkg install --triplet $triplet --x-install-root=`"$vroot\installed`""
 }
 

@@ -72,7 +72,7 @@ Step '3/7 写入版本信息'
 $key = "HKLM:\Software\$appName\InstallState\$appName"
 New-Item -Path $key -Force | Out-Null
 Set-ItemProperty -Path $key -Name 'InstallLocation' -Value $Target
-Set-ItemProperty -Path $key -Name 'Version' -Value '1.5.5.0'
+Set-ItemProperty -Path $key -Name 'Version' -Value '1.5.9.0'
 Set-ItemProperty -Path $key -Name 'BuildDate' -Value $BuildDate
 Ok "BuildDate = $BuildDate"
 

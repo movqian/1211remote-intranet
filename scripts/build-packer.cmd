@@ -11,7 +11,7 @@ set "http_proxy="
 set "https_proxy="
 set "HTTP_PROXY="
 set "HTTPS_PROXY="
-cd /d C:/Users/Administrator/WorkBuddy/2026-12-11-14-10-10/src
+cd /d C:/1211Remote-build/repo/src
 "%USERPROFILE%/.cargo/bin/cargo.exe" build --release --manifest-path libs/portable/Cargo.toml
 echo CARGO_EXIT=%ERRORLEVEL%
 exit /b %ERRORLEVEL%

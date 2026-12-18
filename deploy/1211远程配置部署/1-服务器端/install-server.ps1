@@ -66,13 +66,7 @@ if (-not $ServerIP) { $ServerIP = Get-LanIP }
 if (-not $ServerIP) { throw '没有检测到本机局域网 IP，请手动加参数：-ServerIP 192.0.2.1' }
 Ok "本机服务器地址：$ServerIP"
 
-$pubFile = Join-Path $here 'hbbs\id_ed25519.pub'
-if (Test-Path $pubFile) {
-    $pubKey = (Get-Content $pubFile -Raw).Trim()
-    Ok "服务器公钥：$pubKey"
-} else {
-    throw "安装包不完整：缺少 $pubFile"
-}
+# 服务器密钥在复制文件后处理：已有密钥沿用，没有则用 rustdesk-utils.exe 首次生成（见 2/7）。
 
 # ---------------------------------------------------------------- 2. 停旧服务
 $taskNames = @("$TaskPrefix-hbbs", "$TaskPrefix-hbbr", "$TaskPrefix-Account", "$TaskPrefix-Watchdog")
@@ -98,7 +92,13 @@ foreach ($d in @('hbbs', 'account', 'runtime', 'scripts', 'tasks')) {
     if (-not (Test-Path $src)) { throw "安装包不完整：缺少目录 $src" }
     $dst = Join-Path $InstallDir $d
     if (-not (Test-Path $dst)) { New-Item -ItemType Directory -Force -Path $dst | Out-Null }
-    Copy-Item (Join-Path $src '*') $dst -Recurse -Force
+    if ($d -eq 'hbbs') {
+        # 密钥文件不随安装包分发：只复制程序，目标机已有密钥原样保留
+        Get-ChildItem -LiteralPath $src -File | Where-Object { $_.Name -notin @('id_ed25519', 'id_ed25519.pub') } |
+            ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $dst $_.Name) -Force }
+    } else {
+        Copy-Item (Join-Path $src '*') $dst -Recurse -Force
+    }
 }
 # 数据目录：已有数据库就不动（保留账号），没有才新建
 $dataDir = Join-Path $InstallDir 'account\data'
@@ -106,13 +106,44 @@ if (-not (Test-Path $dataDir)) { New-Item -ItemType Directory -Force -Path $data
 $logDir = Join-Path $InstallDir 'logs'
 if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
 
-$targetPub = Join-Path $InstallDir 'hbbs\id_ed25519.pub'
-if (Test-Path $targetPub) {
-    $kept = (Get-Content $targetPub -Raw).Trim()
-    if ($kept -ne $pubKey -and -not $Force) {
-        Warn "目标目录已有另一套密钥（$kept），已保留原有密钥，未覆盖。"
-        Warn "如需换成安装包里的密钥，请加 -Force 重新运行（会改变客户端使用的公钥）。"
-        $pubKey = $kept
+# ---------------------------------------------------------------- 3.5 服务器密钥
+# 安装包默认不含任何密钥：已有密钥（升级/迁移/重装）直接沿用；若安装包 hbbs 目录里
+# 手工放了一对密钥（迁移场景）则复制进来；都没有时现场生成一对新密钥。
+$keyDir = Join-Path $InstallDir 'hbbs'
+$secFile = Join-Path $keyDir 'id_ed25519'
+$pubFile = Join-Path $keyDir 'id_ed25519.pub'
+$pkgSec = Join-Path $here 'hbbs\id_ed25519'
+$pkgPub = Join-Path $here 'hbbs\id_ed25519.pub'
+if ((Test-Path $secFile) -and (Test-Path $pubFile)) {
+    $pubKey = (Get-Content -LiteralPath $pubFile -Raw).Trim()
+    Ok "检测到服务器已有密钥，继续沿用（公钥：$pubKey）"
+} else {
+    if ((Test-Path $secFile) -or (Test-Path $pubFile)) {
+        Warn '密钥文件不完整（只存在其中一个），将重新生成一对新密钥。'
+        Remove-Item -LiteralPath $secFile, $pubFile -Force -ErrorAction SilentlyContinue
+    }
+    if ((Test-Path $pkgSec) -and (Test-Path $pkgPub)) {
+        Copy-Item -LiteralPath $pkgSec -Destination $secFile -Force
+        Copy-Item -LiteralPath $pkgPub -Destination $pubFile -Force
+        $pubKey = (Get-Content -LiteralPath $pubFile -Raw).Trim()
+        Ok "已导入安装包 hbbs 目录中指定的密钥（迁移场景，公钥：$pubKey）"
+    } else {
+        $genUtil = Join-Path $keyDir 'rustdesk-utils.exe'
+        if (-not (Test-Path $genUtil)) { throw "安装包不完整：缺少 $genUtil（首次安装需要它生成服务器密钥）" }
+        Say '  首次安装：正在生成新的 hbbs 密钥对...' 'DarkGray'
+        $genOut = (& $genUtil genkeypair 2>&1 | Out-String)
+        $pubKey = ''
+        $secKey = ''
+        foreach ($line in ($genOut -split "`r?`n")) {
+            if ($line -match '^\s*Public Key:\s*(\S+)\s*$') { $pubKey = $Matches[1] }
+            elseif ($line -match '^\s*Secret Key:\s*(\S+)\s*$') { $secKey = $Matches[1] }
+        }
+        if (-not $pubKey -or -not $secKey) { throw "生成服务器密钥失败：$genOut" }
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [IO.File]::WriteAllText($pubFile, $pubKey, $utf8NoBom)
+        [IO.File]::WriteAllText($secFile, $secKey, $utf8NoBom)
+        Ok "已生成新的服务器密钥对（公钥：$pubKey）"
+        Warn "私钥文件：$secFile —— 请备份，切勿外传或上传公开仓库。"
     }
 }
 Ok "文件已就位（$( (Get-ChildItem $InstallDir -Recurse -File | Measure-Object).Count ) 个文件）"

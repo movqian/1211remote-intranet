@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "1211Remote Remote Desktop" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "1211Remote" "\0"
-            VALUE "LegalCopyright", "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright © 2026 movqian. All rights reserved." "\0"
             VALUE "OriginalFilename", "1211Remote.exe" "\0"
             VALUE "ProductName", "1211Remote" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

@@ -653,11 +653,18 @@ void registerSessionShortcutActions(
   // Mirrors the desktop callback: toggle + sync FfiModel.viewOnly +
   // FfiModel.showMyCursor (the toolbar keeps these in step).
   ffi.shortcutModel.register(kShortcutActionToggleViewOnly, () async {
-    await bind.sessionToggleOption(
-        sessionId: sessionId, value: kOptionToggleViewOnly);
-    final viewOnly = await bind.sessionGetToggleOption(
+    // 以目标状态为准：初始观看模式下 Rust 侧的 view-only 选项可能仍是关的。
+    final target = !ffi.ffiModel.viewOnly;
+    final rustViewOnly = await bind.sessionGetToggleOption(
             sessionId: sessionId, arg: kOptionToggleViewOnly) ??
         false;
+    if (rustViewOnly != target) {
+      await bind.sessionToggleOption(
+          sessionId: sessionId, value: kOptionToggleViewOnly);
+    }
+    final viewOnly = await bind.sessionGetToggleOption(
+            sessionId: sessionId, arg: kOptionToggleViewOnly) ??
+        target;
     ffi.ffiModel.setViewOnly(ffi.id, viewOnly);
     final showMyCursor = await bind.sessionGetToggleOption(
             sessionId: sessionId, arg: kOptionToggleShowMyCursor) ??

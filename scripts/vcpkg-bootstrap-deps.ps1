@@ -11,7 +11,7 @@ param([int]$MaxRounds = 60)
 $ErrorActionPreference = 'Continue'
 $vcpkgRoot = 'C:\1211Remote-build\vcpkg3'
 $dl   = Join-Path $vcpkgRoot 'downloads'
-$src  = 'C:\Users\Administrator\WorkBuddy\2026-12-11-14-10-10\src'
+$src  = 'C:\1211Remote-build\repo\src'
 $log  = 'C:\1211Remote-build\vcpkg-install.log'
 $proxy = 'https://gh-proxy.com/'
 

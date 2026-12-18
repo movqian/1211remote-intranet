@@ -19,6 +19,7 @@ import '../../models/input_model.dart';
 import '../../models/platform_model.dart';
 import '../../models/shortcut_model.dart';
 import '../../common/shared_state.dart';
+import '../../common/remote_status.dart';
 import '../../utils/image.dart';
 import '../widgets/remote_toolbar.dart';
 import '../widgets/kb_layout_type_chooser.dart';
@@ -136,6 +137,8 @@ class _RemotePageState extends State<RemotePage>
   Worker? _waylandKeyboardModeWorker;
   bool _waylandKeyboardModeNormalized = false;
   bool _waylandKeyboardModeNormalizing = false;
+  // 「正在远程」上报：首帧画面到达（确实控上了这台桌面）后开始心跳，页面销毁时结束。
+  RemoteSessionReporter? _remoteReporter;
 
   SessionID get sessionId => _ffi.sessionId;
 
@@ -162,7 +165,14 @@ class _RemotePageState extends State<RemotePage>
           widget.tabController?.state.listen(_onMacOSTabStateChanged);
     }
     Get.put<FFI>(_ffi, tag: widget.id);
+    // 进入远程桌面默认先处于观看模式（不立即接管被控端鼠标键盘），点击画面后才进入操作模式
+    _ffi.ffiModel.enterWatchModeOnStart(widget.id);
     _ffi.imageModel.addCallbackOnFirstImage((String peerId) {
+      // 首次出图才算真正连上这台桌面：向账号服务上报「正在远程」，
+      // 其它客户端的地址簿卡片会显示对应标记；窗口关闭/断开时在 dispose 里撤掉。
+      if (_remoteReporter == null) {
+        _remoteReporter = RemoteSessionReporter(widget.id)..start();
+      }
       _ffi.canvasModel.activateLocalCursor();
       showKBLayoutTypeChooserIfNeeded(
           _ffi.ffiModel.pi.platform, _ffi.dialogManager);
@@ -677,6 +687,9 @@ class _RemotePageState extends State<RemotePage>
     _pointerLockCenterDebounceTimer = null;
     _windowsLeaveInputTimer?.cancel();
     _windowsLeaveInputTimer = null;
+    final remoteReporter = _remoteReporter;
+    _remoteReporter = null;
+    remoteReporter?.stop();
     _waylandKeyboardModeWorker?.dispose();
     // Clear callback reference to prevent memory leaks and stale references
     _ffi.inputModel.onRelativeMouseModeDisabled = null;
@@ -798,6 +811,50 @@ class _RemotePageState extends State<RemotePage>
                         ])
                       : remoteToolbar(context)),
               _ffi.ffiModel.pi.isSet.isFalse ? emptyOverlay() : Offstage(),
+              // 初始观看模式提示：不抢焦点、不拦截鼠标，点击画面即进入操作模式
+              AnimatedBuilder(
+                animation: _ffi.ffiModel,
+                builder: (context, _) {
+                  if (!_ffi.ffiModel.pendingWatchUnlock ||
+                      !_ffi.ffiModel.viewOnly ||
+                      _ffi.ffiModel.pi.isSet.isFalse) {
+                    return const SizedBox.shrink();
+                  }
+                  return Positioned.fill(
+                    child: IgnorePointer(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 28),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: const Color(0x99000000),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.visibility,
+                                    size: 14, color: Colors.white),
+                                SizedBox(width: 6),
+                                Text(
+                                  '观看模式 · 点击画面进入操作',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ],
           ),
         ],

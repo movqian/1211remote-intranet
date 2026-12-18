@@ -1,6 +1,6 @@
 [package]
 name = "rustdesk-portable-packer"
-version = "1.5.5"
+version = "1.5.9"
 edition = "2021"
 description = "RustDesk Remote Desktop"
 
@@ -27,7 +27,7 @@ windows = { version = "0.61", features = [
 native-windows-gui = {version = "1.0", default-features = false, features = ["animation-timer", "image-decoder"]}
 
 [package.metadata.winres]
-LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."
+LegalCopyright = "Copyright © 2026 movqian. All rights reserved."
 ProductName = "1211Remote"
 OriginalFilename = "1211Remote.exe"
 FileDescription = "1211Remote Remote Desktop"

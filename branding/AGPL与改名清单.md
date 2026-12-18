@@ -21,8 +21,8 @@
 | 安装目录 | `C:\Program Files\RustDesk` | `C:\Program Files\1211Remote` |
 | 注册表根 | `HKLM\SOFTWARE\RustDesk` | `HKLM\SOFTWARE\1211Remote` |
 | 域名标识 | `com.rustdesk` | `com.<公司域名>.remote1211` |
-| 默认 ID/中继服务器 | `rs-ny.rustdesk.com` 等 | `192.0.2.1`（脱敏占位符，部署时替换） |
-| API 服务器 | 官方 | `http://192.0.2.1:5180`（脱敏占位符） |
+| 默认 ID/中继服务器 | `rs-ny.rustdesk.com` 等 | `192.0.2.1` |
+| API 服务器 | 官方 | `http://192.0.2.1:5180` |
 | 更新检查 | 官方地址 | **关闭** |
 | 帮助/官网链接 | rustdesk.com | 删除或指向内网文档 |
 

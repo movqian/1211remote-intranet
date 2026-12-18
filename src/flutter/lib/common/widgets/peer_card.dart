@@ -9,6 +9,7 @@ import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
+import '../remote_status.dart';
 import '../../common.dart';
 import '../../common/formatter/id_formatter.dart';
 import '../../models/peer_model.dart';
@@ -198,12 +199,16 @@ class _PeerCardState extends State<_PeerCard>
                     children: [
                       Row(children: [
                         getOnline(isPortrait ? 4 : 8, peer.online),
-                        Expanded(
+                        Flexible(
                             child: Text(
                           _peerTitle(peer),
                           overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
                           style: Theme.of(context).textTheme.titleSmall,
                         )),
+                        // 「正在远程」：有人正在远程控制这台桌面时显示
+                        if (isPeerRemoteBusy(peer.id))
+                          buildRemoteBusyBadge().marginOnly(left: 6),
                       ]).marginOnly(top: isPortrait ? 0 : 2),
                       Row(
                         children: [
@@ -430,6 +435,8 @@ class _PeerCardState extends State<_PeerCard>
     final colors = _frontN(peer.tags, 25)
         .map((e) => gFFI.abModel.getCurrentAbTagColor(e))
         .toList();
+    // 这段 build 在外层 Obx 里执行，读 remoteBusyPeerIds 会在状态变化时自动重建
+    final remoteBusy = isPeerRemoteBusy(peer.id);
     return Tooltip(
       message: peer.tags.isNotEmpty
           ? '${translate('Tags')}: ${peer.tags.join(', ')}'
@@ -442,9 +449,16 @@ class _PeerCardState extends State<_PeerCard>
             left: 12,
             child: Icon(Icons.key, size: 12, color: Colors.white),
           ),
+        if (remoteBusy)
+          Positioned(
+            top: 6,
+            right: 8,
+            child: buildRemoteBusyBadge(),
+          ),
         if (colors.isNotEmpty)
           Positioned(
-            top: 4,
+            // 有「正在远程」标记时标签色条下移，避免叠在标记下面看不清
+            top: remoteBusy ? 28 : 4,
             right: 12,
             child: CustomPaint(
               painter: TagPainter(radius: 4, colors: colors),
@@ -1618,6 +1632,41 @@ Widget getOnline(double rightPadding, bool online) {
           padding: EdgeInsets.fromLTRB(0, 4, rightPadding, 4),
           child: CircleAvatar(
               radius: 3, backgroundColor: online ? Colors.green : kColorWarn)));
+}
+
+/// 「正在远程」标记：有人在远程控制这台桌面时显示在卡片上。
+/// 数据来自服务端心跳下发的 remotePeers（见 common/remote_status.dart）。
+Widget buildRemoteBusyBadge({double fontSize = 10}) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFF4D3D),
+      borderRadius: BorderRadius.circular(8),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withOpacity(0.2),
+          blurRadius: 2,
+          offset: const Offset(0, 1),
+        ),
+      ],
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.wifi_tethering, size: fontSize + 1, color: Colors.white),
+        const SizedBox(width: 2),
+        Text(
+          '正在远程',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: fontSize,
+            fontWeight: FontWeight.w600,
+            height: 1.1,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 Widget build_more(BuildContext context,

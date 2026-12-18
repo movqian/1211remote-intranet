@@ -2,7 +2,7 @@
 
 局域网远控的账号与设备目录服务。零 npm 依赖，只用 Node 内置模块（`node:http` / `node:crypto` / `node:sqlite`）。
 
-生产部署地址：`http://192.0.2.1:5180`（`192.0.2.1` 为脱敏占位符；部署方式见 `../deploy/docker-compose.yml`）。
+生产部署地址：`http://192.0.2.1:5180`（部署方式见 `../deploy/docker-compose.yml`）。
 
 ## 运行
 
@@ -26,6 +26,9 @@ node server.mjs
 | `DATA_DIR` | `./data` | 数据目录（SQLite + JWT 密钥） |
 | `DB_PATH` | `<DATA_DIR>/lanrc.db` | 数据库路径 |
 | `JWT_SECRET` | 自动生成并持久化到 `data/jwt.secret` | 多实例共享时手动指定 |
+| `REMOTE_ACTIVE_TTL_MS` | `35000` | 「正在远程」心跳有效期（毫秒）；控制端每 10s 上报一次，超时未上报视为已结束 |
+| `OTA_DIR` | `<DATA_DIR>/ota` | OTA 升级包存放目录 |
+| `OTA_MAX_BYTES` | `314572800`（300 MB） | 单个升级包大小上限 |
 
 ## Pro API 兼容层（`proapi.mjs`）
 
@@ -40,6 +43,54 @@ node server.mjs
 | `POST /api/ab/personal` | 故意返回 404，让客户端切到 legacy 地址簿 |
 | `GET/POST /api/ab` | 地址簿读写；改名、标签会落到 `devices` 表 |
 | `POST /api/logout`、`GET /api/login-options`、`/api/audit` | 登出、第三方登录占位、审计 |
+| `POST /api/heartbeat` | 客户端每 10s 心跳：刷新在线、回传 `abVersion` 与 `remotePeers`（当前正被远程控制的设备 ID 列表） |
+| `POST /api/remote/heartbeat`、`POST /api/remote/end` | 控制端远程窗口的「正在远程」上报/结束（按被控设备 ID 记录，35s 无心跳自动过期） |
+| `GET /api/ota/latest?version=当前版本` | 客户端检查更新：`{hasUpdate, latest:{version,notes,size,sha256,force,download}}` |
+| `GET /api/ota/download/:id` | 客户端下载升级包（需 Bearer；流式返回 zip） |
+| `POST /api/ota/report` | 客户端上报升级状态 `{peerId,version,targetVersion,status,message}`，status ∈ downloading/applying/success/failed |
+| `POST /api/ota/publish?version=1.5.6&notes=...&force=0` | 管理员发布升级包；请求体为 zip 原始字节（`Content-Type: application/zip`），成功后它成为唯一「当前推送」版本 |
+| `GET /api/ota/releases`、`DELETE /api/ota/releases/:id` | 版本列表；管理员删除版本（连同文件） |
+| `GET /api/ota/status` | 管理员查看各设备最近一次升级结果 |
+
+`GET /api/peers` 的每项与 `GET /api/ab` 的每个 peer 还带 `remote: true/false`；客户端的「正在远程」标记以 `/api/heartbeat` 下发的 `remotePeers` 实时集合为准。
+
+`/api/heartbeat` 的响应还带 `otaVersion`（当前推送的版本号，没有则为空串）。客户端发现它比自己新就自动走 OTA 升级。
+
+## OTA 在线升级（远程控制程序升级）
+
+同一服务器（同一账号体系）下的客户端可以远程推送升级：
+
+```
+管理后台「升级」页 ──上传 zip──▶ /api/ota/publish
+                                      │
+客户端心跳 /api/heartbeat ◀── otaVersion ─┤
+                                      │
+客户端 GET /api/ota/latest ── 发现新版本 ──▶ GET /api/ota/download/:id
+      │                                     │
+      ▼                                     ▼
+  校验 sha256 → 解压 → apply.ps1（停服务→结束进程→robocopy 覆盖→起服务→拉起）
+      │
+      └── 新进程启动后 POST /api/ota/report {status:"success"}
+```
+
+**发布升级包**：管理后台（`http://服务器:5180/`）→ 左侧「升级」→ 选择 zip、填版本号（必须大于客户端当前版本，如 `1.5.5` → `1.5.6`）、填说明 → 发布推送。也可用命令行：
+
+```sh
+# 1) 打升级包：内容 = 客户端 app 目录（1211Remote.exe / dll / data），文件在 zip 根目录
+python scripts/make_ota_zip.py deploy/1211远程配置部署/2-客户端/app ota-1.5.6-win64.zip
+
+# 2) 发布（需要管理员 token）
+curl -X POST "http://192.0.2.1:5180/api/ota/publish?version=1.5.6&notes=修复若干问题"      -H "Authorization: Bearer <管理员token>" -H "Content-Type: application/zip"      --data-binary @ota-1.5.6-win64.zip
+```
+
+**客户端行为**：
+- 心跳拿到 `otaVersion` 且比自己新 → 延迟 5–30s（按设备 ID 错开）检查 `/api/ota/latest` → 自动下载、校验 sha256、解压；
+- 有连入的远程会话时默认推迟（每 5 分钟重试），`force=1` 的版本例外；
+- 安装脚本以管理员权限执行：当前进程是管理员则静默执行，否则弹一次 UAC 确认（无人值守机器请以管理员账号运行客户端）；
+- 升级替换安装目录（`/E` 覆盖，不删安装目录里多出来的文件），然后重启服务并重新拉起 `--tray`；
+- 设置 → 关于 页有「检查更新」按钮、自动升级开关和实时状态；也可在客户端本地选项 `ota_auto=0` 关闭自动升级。
+
+**升级包校验**：`/api/ota/publish` 只接受 zip，且必须包含 `1211Remote.exe`；`/api/ota/download/:id` 需要登录 token。
 
 真正的业务接口仍是 `/api/v1/*`（`auth/login`、`devices`、`sessions`）；`/api/*` 只是给现成客户端用的适配壳。
 
@@ -49,7 +100,14 @@ node server.mjs
 node smoke.mjs
 ```
 
-会在临时目录起一个独立实例，跑 58 项端到端断言，结束后清理，不污染 `data/`。
+会在临时目录起一个独立实例，跑 60 项端到端断言，结束后清理，不污染 `data/`。
+
+OTA 与「正在远程」有各自独立的测试脚本（都用临时库，不碰线上数据）：
+
+```sh
+node ../scripts/test-proapi-ota.mjs      # OTA 发布/检查/下载/上报/权限/版本号比较
+node ../scripts/test-proapi-remote.mjs   # 正在远程标记
+```
 
 ## 设计要点
 
@@ -62,7 +120,7 @@ node smoke.mjs
 
 ## 数据表
 
-`users` / `devices` / `sessions` / `refresh_tokens`，见 `server.mjs` 顶部 DDL。
+`users` / `devices` / `sessions` / `refresh_tokens` / `pro_tokens` / `user_prefs` / `remote_sessions` / `ota_releases` / `ota_status`，见 `server.mjs` 与 `proapi.mjs` 顶部 DDL。
 
 ## 尚未实现（V0.2+）
 

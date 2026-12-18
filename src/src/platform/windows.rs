@@ -4585,6 +4585,53 @@ pub fn is_self_service_running() -> bool {
     is_service_running(&crate::get_app_name())
 }
 
+/// 主程序启动时确保已安装的后台服务在运行。
+/// 用户从托盘点「退出」会按设计停掉服务；之后从桌面图标/开始菜单重新打开程序时，
+/// 自动把服务拉起来并等它进入 Running，让后台（--service / --server / --tray）恢复，
+/// 关闭主界面后仍能继续被控。
+pub fn ensure_self_service_started() {
+    if is_self_service_running() {
+        return;
+    }
+    let name = crate::get_app_name();
+    let opened = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+        .and_then(|manager| manager.open_service(&name, ServiceAccess::START | ServiceAccess::QUERY_STATUS));
+    match opened {
+        Ok(service) => {
+            let no_args: [&std::ffi::OsStr; 0] = [];
+            match service.start(&no_args) {
+                Ok(()) => log::info!("service {} start requested on app launch", name),
+                Err(err) => {
+                    log::info!("service {} start on app launch failed: {:?}", name, err);
+                    return;
+                }
+            }
+            for _ in 0..60 {
+                if is_self_service_running() {
+                    log::info!("service {} is running", name);
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            // 服务状态变成 Running 后，它拉起的 --server 还要一点时间才建好主 IPC 管道；
+            // 不等它的话，主程序紧接着会连不上、自己再起一个 server 抢 IPC，然后被服务杀掉。
+            if let Ok(rt) = hbb_common::tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                for _ in 0..20 {
+                    if rt.block_on(crate::ipc::connect(300, "")).is_ok() {
+                        log::info!("service {} ipc ready", name);
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+            }
+        }
+        Err(err) => log::info!("open service {} on app launch failed: {:?}", name, err),
+    }
+}
+
 pub fn is_service_running(service_name: &str) -> bool {
     unsafe {
         let service_name = wide_string(service_name);

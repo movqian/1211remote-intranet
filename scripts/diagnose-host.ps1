@@ -101,7 +101,7 @@ if ($Fix) {
   L "--- 5. applying fix ---"
   $exe = ($procs | Where-Object { $_.CommandLine -notlike "*--service*" } | Select-Object -First 1).ExecutablePath
   if (-not $exe) { $exe = (Get-Process rustdesk -ErrorAction SilentlyContinue | Select-Object -First 1).Path }
-  if (-not $exe) { $exe = "D:\ai\rustdesk\RustDesk.exe" }
+  if (-not $exe) { $exe = "C:\Program Files\RustDesk\RustDesk.exe" }
   L ("  using exe: " + $exe)
   $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   if (-not $isAdmin) {

@@ -25,6 +25,6 @@ set "ALL_PROXY="
 set "CARGO_NET_GIT_FETCH_WITH_CLI=true"
 set "PATH=%USERPROFILE%/.cargo/bin;%PATH%"
 
-cd /d C:/Users/Administrator/WorkBuddy/2026-12-11-14-10-10/src
+cd /d C:/1211Remote-build/repo/src
 cargo check --release --features flutter --lib
 exit /b %ERRORLEVEL%

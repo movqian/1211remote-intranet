@@ -27,6 +27,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
+import '../../common/ota_service.dart';
 
 const double _kTabWidth = 200;
 const double _kTabHeight = 42;
@@ -2654,6 +2655,7 @@ class _AboutState extends State<_About> {
               SelectionArea(
                   child: Text('${translate('Build Date')}: $buildDate')
                       .marginSymmetric(vertical: 4.0)),
+              _OtaPanel(version: version).marginSymmetric(vertical: 6.0),
               if (!isWeb)
                 SelectionArea(
                     child: Text('${translate('Fingerprint')}: $fingerprint')
@@ -2689,7 +2691,7 @@ class _AboutState extends State<_About> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
+                            'Copyright © ${DateTime.now().toString().substring(0, 4)} movqian\n$license',
                             style: const TextStyle(color: Colors.white),
                           ),
                           Text(
@@ -2707,6 +2709,89 @@ class _AboutState extends State<_About> {
             ],
           ).marginOnly(left: _kContentHMargin)
         ]),
+      );
+    });
+  }
+}
+
+// OTA 在线升级面板（设置 → 关于）
+class _OtaPanel extends StatelessWidget {
+  const _OtaPanel({Key? key, required this.version}) : super(key: key);
+  final String version;
+
+  @override
+  Widget build(BuildContext context) {
+    final svc = OtaService.instance;
+    return Obx(() {
+      final phase = svc.phase.value;
+      final busy = phase == OtaPhase.checking ||
+          phase == OtaPhase.downloading ||
+          phase == OtaPhase.applying;
+      final status = svc.statusText.value;
+      final latest = svc.latestVersion.value;
+      final notes = svc.latestNotes.value;
+      final statusColor = phase == OtaPhase.failed
+          ? const Color(0xFFE53935)
+          : (busy ? Theme.of(context).colorScheme.primary : Colors.grey);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: busy
+                    ? null
+                    : () => OtaService.instance.checkNow(manual: true),
+                icon: const Icon(Icons.system_update_alt, size: 18),
+                label: Text(busy ? '升级中…' : '检查更新'),
+              ),
+              const SizedBox(width: 10),
+              Text('当前版本 $version'),
+            ],
+          ),
+          Row(
+            children: [
+              Switch(
+                value: svc.autoUpgrade.value,
+                onChanged: busy
+                    ? null
+                    : (v) => OtaService.instance.setAutoUpgrade(v),
+              ),
+              const Expanded(
+                child: Text(
+                  '发现新版本时自动下载并升级（后台静默执行，升级后程序自动重启）',
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+              ),
+            ],
+          ),
+          if (status.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2, bottom: 2),
+              child: Text(status,
+                  style: TextStyle(fontSize: 13, color: statusColor)),
+            ),
+          // 进度条：下载阶段按实际百分比推进，检查/替换阶段显示不定进度动画
+          if (busy)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 4, right: 8),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  minHeight: 6,
+                  value: phase == OtaPhase.downloading
+                      ? (svc.progress.value > 0 ? svc.progress.value : null)
+                      : null,
+                ),
+              ),
+            ),
+          if (latest.isNotEmpty && notes.isNotEmpty && phase != OtaPhase.failed)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text('更新说明：$notes',
+                  style: const TextStyle(fontSize: 12)),
+            ),
+        ],
       );
     });
   }

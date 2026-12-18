@@ -139,17 +139,17 @@
     $('#app').classList.remove('hidden');
     $('#whoami').textContent = state.me ? (state.me.displayName || state.me.username) : '';
     const hashView = (location.hash || '').replace('#', '');
-    navTo(['overview', 'devices', 'users', 'sessions', 'settings'].includes(hashView) ? hashView : 'overview');
+    navTo(['overview', 'devices', 'ota', 'users', 'sessions', 'settings'].includes(hashView) ? hashView : 'overview');
     if (state.timer) clearInterval(state.timer);
     // 在线状态靠心跳，30s 刷一次就够
     state.timer = setInterval(() => {
-      if (state.view === 'overview' || state.view === 'devices') render(state.view, true).catch(() => {});
+      if (state.view === 'overview' || state.view === 'devices' || state.view === 'ota') render(state.view, true).catch(() => {});
     }, 30000);
   }
 
   // ---------------------------------------------------------------- 导航
 
-  const TITLES = { overview: '概览', devices: '设备', users: '账号', sessions: '会话', settings: '设置' };
+  const TITLES = { overview: '概览', devices: '设备', ota: '升级', users: '账号', sessions: '会话', settings: '设置' };
 
   function navTo(view) {
     state.view = view;
@@ -176,6 +176,7 @@
     if (!quiet) box.innerHTML = '<div class="empty">加载中…</div>';
     if (view === 'overview') return renderOverview(box);
     if (view === 'devices') return renderDevices(box);
+    if (view === 'ota') return renderOta(box);
     if (view === 'users') return renderUsers(box);
     if (view === 'sessions') return renderSessions(box);
     if (view === 'settings') return renderSettings(box);
@@ -303,6 +304,174 @@
       toast('已解绑', 'ok');
       render('devices');
     } catch (err) { toast(err.message, 'err'); }
+  }
+
+  // ---------------------------------------------------------------- OTA 升级
+
+  // OTA 端点挂载在 Pro API 兼容层（/api/ota/*），返回体不带 {ok,data} 包装：
+  // 成功直接是数据本身，失败是 {error: "..."}。
+  async function otaApi(path, opts = {}) {
+    const headers = Object.assign({ Authorization: `Bearer ${state.token}` }, opts.headers || {});
+    const resp = await fetch(path, Object.assign({}, opts, { headers }));
+    let json = null;
+    try { json = await resp.json(); } catch { /* 空体 */ }
+    if (resp.status === 401) {
+      signOut(true);
+      throw new Error('登录已过期，请重新登录');
+    }
+    if (!resp.ok || !json || json.error) {
+      throw new Error((json && json.error) || `请求失败 HTTP ${resp.status}`);
+    }
+    return json;
+  }
+
+  const fmtSize = (n) => {
+    const v = Number(n || 0);
+    if (v < 1024) return `${v} B`;
+    if (v < 1048576) return `${(v / 1024).toFixed(0)} KB`;
+    return `${(v / 1048576).toFixed(1)} MB`;
+  };
+
+  const OTA_STATUS = {
+    downloading: { text: '下载中', cls: 'member' },
+    applying: { text: '升级中', cls: 'member' },
+    success: { text: '已升级', cls: 'admin' },
+    failed: { text: '失败', cls: 'off' },
+  };
+
+  async function renderOta(box) {
+    const [relRes, stRes] = await Promise.all([
+      otaApi('/api/ota/releases'),
+      otaApi('/api/ota/status'),
+    ]);
+    const releases = relRes.data || [];
+    const statuses = stRes.data || [];
+    const active = releases.find((x) => x.active);
+    state.data.ota = { releases };
+
+    const relRows = releases.map((x) => `
+      <tr>
+        <td><strong>${esc(x.version)}</strong>${x.active ? ' <span class="tag admin">当前推送</span>' : ''}${x.force ? ' <span class="tag off">强制</span>' : ''}</td>
+        <td class="num">${fmtSize(x.size)}</td>
+        <td>${fmtTime(new Date(x.createdAt).toISOString())}</td>
+        <td>${esc(x.createdBy || '—')}</td>
+        <td>${esc(x.notes || '—')}</td>
+        <td class="ops"><button class="danger sm" data-ota-del="${esc(x.id)}">删除</button></td>
+      </tr>`).join('');
+
+    const stRows = statuses.map((x) => {
+      const m = OTA_STATUS[x.status] || { text: x.status || '—', cls: '' };
+      return `
+      <tr>
+        <td>${esc(x.name || '—')}<div class="mono" style="font-size:11px">${esc(x.peerId)}</div></td>
+        <td>${esc(x.version || '—')}</td>
+        <td>${esc(x.targetVersion || '—')}</td>
+        <td><span class="tag ${m.cls}">${esc(m.text)}</span></td>
+        <td>${esc(x.message || '—')}</td>
+        <td>${ago(new Date(x.updatedAt).toISOString())}</td>
+      </tr>`;
+    }).join('');
+
+    box.innerHTML = `
+      <div class="panel" style="margin-top:0">
+        <div class="panel-head">
+          <h3>发布新版本</h3>
+          <span class="sub">${active ? '当前推送：' + esc(active.version) : '当前没有推送中的版本'}</span>
+        </div>
+        <div style="padding:18px">
+          <p class="sub" style="margin:0 0 14px;font-size:12px;color:var(--text-3)">
+            上传新版客户端整包（zip，打包「2-客户端/app」目录内容，含 1211Remote.exe）。
+            发布后，登录本服务器的客户端会在下一次心跳发现新版本，自动下载、校验、替换并重启，
+            无需逐台操作。<strong>版本号必须高于客户端当前版本才会触发升级</strong>（如 1.5.7 → 1.5.8）。
+          </p>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+            <label style="flex:0 0 140px;font-size:12px;color:var(--text-2)">版本号
+              <input id="otaVer" placeholder="例如 1.5.6（需手动输入）">
+            </label>
+            <label style="flex:1 1 260px;font-size:12px;color:var(--text-2)">更新说明
+              <input id="otaNotes" placeholder="本次更新内容（会显示在客户端，可不填）">
+            </label>
+            <label style="flex:0 0 auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2);padding-bottom:8px">
+              <input type="checkbox" id="otaForce" style="width:auto;margin:0"> 强制升级（忽略会话占用）
+            </label>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center;margin-top:14px">
+            <input type="file" id="otaFile" accept=".zip" style="max-width:340px">
+            <button id="otaPublish">发布并推送</button>
+            <span id="otaUpState" class="sub" style="font-size:12px"></span>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h3>版本记录</h3><span class="sub">共 ${releases.length} 个</span></div>
+        ${releases.length ? `<table>
+          <thead><tr><th>版本</th><th>大小</th><th>发布时间</th><th>发布人</th><th>更新说明</th><th style="width:90px">操作</th></tr></thead>
+          <tbody>${relRows}</tbody>
+        </table>` : '<div class="empty">还没有发布过升级包。<br><span style="font-size:12px">用上面的表单上传一个即可。</span></div>'}
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h3>设备升级状态</h3><span class="sub">共 ${statuses.length} 台有记录</span></div>
+        ${statuses.length ? `<table>
+          <thead><tr><th>设备</th><th>升级前版本</th><th>目标版本</th><th>状态</th><th>说明</th><th>更新时间</th></tr></thead>
+          <tbody>${stRows}</tbody>
+        </table>` : '<div class="empty">还没有设备上报过升级状态。</div>'}
+      </div>`;
+
+    const btn = $('#otaPublish');
+    btn.addEventListener('click', async () => {
+      const file = $('#otaFile').files && $('#otaFile').files[0];
+      const version = $('#otaVer').value.trim().replace(/^v/i, '');
+      const notes = $('#otaNotes').value.trim();
+      const force = $('#otaForce').checked ? '1' : '0';
+      const stateEl = $('#otaUpState');
+      if (!file) return toast('请先选择升级包 zip', 'err');
+      if (!version) return toast('请先填写版本号（输入框里的灰字只是示例，例如 1.5.6）', 'err');
+      if (!/^\d+(\.\d+){1,3}$/.test(version)) return toast('版本号格式应为 1.5.6 这种形式', 'err');
+      btn.disabled = true;
+      stateEl.textContent = '上传中 0%';
+      // 用 XHR 才能看到上传进度（30MB 左右的包在内网也就几秒）
+      try {
+        const data = await new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', `/api/ota/publish?version=${encodeURIComponent(version)}&notes=${encodeURIComponent(notes)}&force=${force}`);
+          xhr.setRequestHeader('Authorization', `Bearer ${state.token}`);
+          xhr.setRequestHeader('Content-Type', 'application/zip');
+          xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) stateEl.textContent = `上传中 ${Math.round((e.loaded / e.total) * 100)}%`;
+          };
+          xhr.onload = () => {
+            let json = null;
+            try { json = JSON.parse(xhr.responseText); } catch { /* ignore */ }
+            if (xhr.status >= 200 && xhr.status < 300 && json && !json.error) resolve(json);
+            else if (xhr.status === 401) { signOut(true); reject(new Error('登录已过期，请重新登录')); }
+            else reject(new Error((json && json.error) || `上传失败 HTTP ${xhr.status}`));
+          };
+          xhr.onerror = () => reject(new Error('上传失败：网络错误'));
+          xhr.send(file);
+        });
+        stateEl.textContent = '';
+        toast(`已发布 ${data.version}，客户端将自动升级`, 'ok');
+        render('ota');
+      } catch (err) {
+        stateEl.textContent = '';
+        toast(err.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    box.querySelectorAll('[data-ota-del]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const rel = releases.find((x) => x.id === b.dataset.otaDel);
+        if (!rel) return;
+        if (!confirm(`删除版本 ${rel.version}？\n${rel.active ? '这是当前推送中的版本，删除后未升级的客户端将不再收到推送。' : '仅从历史记录中移除。'}`)) return;
+        try {
+          await otaApi(`/api/ota/releases/${encodeURIComponent(rel.id)}`, { method: 'DELETE' });
+          toast('已删除', 'ok');
+          render('ota');
+        } catch (err) { toast(err.message, 'err'); }
+      });
+    });
   }
 
   async function renderUsers(box) {

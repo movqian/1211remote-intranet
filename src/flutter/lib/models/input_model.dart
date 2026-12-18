@@ -1834,6 +1834,15 @@ class InputModel {
     if (isDesktop) _queryOtherWindowCoords = true;
     _remoteWindowCoords = [];
     _windowRect = null;
+    // 进入远程桌面后的初始观看模式：第一次点击画面只用于进入操作模式，
+    // 不把这次点击发给被控端（避免误触对方屏幕）。
+    if (isViewOnly &&
+        e.kind == ui.PointerDeviceKind.mouse &&
+        !isViewCamera &&
+        parent.target?.ffiModel.pendingWatchUnlock == true) {
+      parent.target!.ffiModel.leaveWatchModeOnClick(id);
+      return;
+    }
     if (isViewOnly && !showMyCursor) return;
     if (isViewCamera) return;
 

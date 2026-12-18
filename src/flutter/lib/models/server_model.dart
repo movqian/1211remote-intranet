@@ -33,7 +33,9 @@ class ServerModel with ChangeNotifier {
   bool _fileOk = false;
   bool _clipboardOk = false;
   bool _showElevation = false;
-  bool hideCm = false;
+  // 1211Remote：被控端连接管理窗口默认隐藏（只在有未授权连入等待本机确认时临时显示），
+  // 避免自动连入时窗口闪出抢焦点、打断本机正在运行的自动化任务。
+  bool hideCm = true;
   int _connectStatus = 0; // Rendezvous Server status
   String _verificationMethod = "";
   String _temporaryPasswordLength = "";
@@ -172,7 +174,13 @@ class ServerModel with ChangeNotifier {
             }
           } else {
             _zeroClientLengthCounter = 0;
-            if (!hideCm) showCmWindow();
+            // 已通过密码验证的会话不弹窗、不遮挡页面：默认只把连接管理窗口最小化放到任务栏，
+            // 用户点任务栏按钮即可查看会话详情 / 断开。等待本机确认（未授权）的连入才显示完整窗口。
+            if (!hideCm || _clients.any((c) => !c.authorized)) {
+              showCmWindow();
+            } else {
+              minimizeCmToTaskbar();
+            }
           }
         }
       }
@@ -522,8 +530,10 @@ class ServerModel with ChangeNotifier {
     if (desktopType == DesktopType.cm) {
       if (_clients.isEmpty) {
         hideCmWindow();
-      } else if (!hideCm) {
+      } else if (!hideCm || _clients.any((c) => !c.authorized)) {
         showCmWindow();
+      } else {
+        minimizeCmToTaskbar();
       }
     }
     if (_clients.length != oldClientLenght) {
@@ -566,8 +576,14 @@ class ServerModel with ChangeNotifier {
         _clients.removeAt(index_disconnected);
         tabController.remove(index_disconnected);
       }
-      if (desktopType == DesktopType.cm && !hideCm) {
-        showCmWindow();
+      // 隐藏模式下只有未授权（需要本机点「接受」）的连入才把完整窗口亮出来；
+      // 已授权的会话默认只在任务栏放一个最小化的连接管理窗口按钮（不弹窗、不遮挡页面）。
+      if (desktopType == DesktopType.cm) {
+        if (!hideCm || !client.authorized) {
+          showCmWindow();
+        } else {
+          minimizeCmToTaskbar();
+        }
       }
       scrollToBottom();
       notifyListeners();
@@ -693,6 +709,14 @@ class ServerModel with ChangeNotifier {
       parent.target?.invokeMethod("cancel_notification", client.id);
       client.authorized = true;
       notifyListeners();
+      // 授权通过后立刻把未授权时显示的完整窗口最小化到任务栏（不遮挡页面，可随时点开查看/断开）。
+      if (desktopType == DesktopType.cm) {
+        if (!hideCm) {
+          showCmWindow();
+        } else {
+          minimizeCmWindowNow();
+        }
+      }
     } else {
       bind.cmLoginRes(connId: client.id, res: res);
       parent.target?.invokeMethod("cancel_notification", client.id);

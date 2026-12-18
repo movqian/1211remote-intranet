@@ -69,13 +69,6 @@ lazy_static::lazy_static! {
     // 1211Remote: 预置自建服务器，客户端装完免配置。
     // PROD_RENDEZVOUS_SERVER 同时驱动 ID 服务器与 API 地址推导
     // (get_api_server_ 会用 custom 端口 -2，即 21114)。
-    //
-    // 公开仓库已脱敏：192.0.2.1 是 RFC 5737 文档保留地址（占位符，不可路由），
-    // REPLACE_WITH_YOUR_HBBS_PUBLIC_KEY 是 hbbs 公钥占位符。
-    // 实际部署二选一：
-    //   1) 运行时由 deploy/1211远程配置部署/2-客户端/set-server.ps1 写入
-    //      custom-rendezvous-server 与 key（推荐，不改源码）；
-    //   2) 或把下面两处常量与 RS_PUB_KEY 换成自己的服务器 IP 与 id_ed25519.pub 内容后重编。
     pub static ref PROD_RENDEZVOUS_SERVER: RwLock<String> = RwLock::new("192.0.2.1".to_owned());
     pub static ref EXE_RENDEZVOUS_SERVER: RwLock<String> = Default::default();
     // 改掉 "RustDesk" 之后 is_custom_client() 为 true，自动更新检查随之关闭。
@@ -124,7 +117,6 @@ const CHARS: &[char] = &[
     'm', 'n', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
 ];
 
-// 1211Remote: 默认服务器与公钥（脱敏占位符，说明见 PROD_RENDEZVOUS_SERVER 上方注释）
 pub const RENDEZVOUS_SERVERS: &[&str] = &["192.0.2.1"];
 pub const RS_PUB_KEY: &str = "REPLACE_WITH_YOUR_HBBS_PUBLIC_KEY";
 

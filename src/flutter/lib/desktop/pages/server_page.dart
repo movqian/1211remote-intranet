@@ -18,6 +18,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../common.dart';
 import '../../common/widgets/chat_page.dart';
+import '../../main.dart';
 import '../../models/file_model.dart';
 import '../../models/platform_model.dart';
 import '../../models/server_model.dart';
@@ -103,8 +104,8 @@ class _DesktopServerPageState extends State<DesktopServerPage>
                   context,
                   Container(
                     decoration: BoxDecoration(
-                        border:
-                            Border.all(color: MyTheme.color(context).border!)),
+                        border: Border.all(
+                            color: MyTheme.color(context).border!)),
                     child: body,
                   ));
         },
@@ -206,7 +207,13 @@ class ConnectionManagerState extends State<ConnectionManager>
               controller: serverModel.tabController,
               selectedBorderColor: MyTheme.accent,
               maxLabelWidth: 100,
-              tail: null, //buildScrollJumper(),
+              tail: gFFI.serverModel.hideCm
+                  ? ActionIcon(
+                      message: '最小化到任务栏',
+                      icon: Icons.keyboard_arrow_down,
+                      onTap: () => minimizeCmWindowNow(),
+                    )
+                  : null,
               tabBuilder: (key, icon, label, themeConf) {
                 final client = serverModel.clients
                     .firstWhereOrNull((client) => client.id.toString() == key);
@@ -335,6 +342,13 @@ class ConnectionManagerState extends State<ConnectionManager>
   }
 
   Future<bool> handleWindowCloseButton() async {
+    // 隐藏 CM 模式：完整窗口右上角关闭 = 最小化到任务栏（任务栏仍能看到被控、可随时点开断开），
+    // 不断开远程、不退出 CM 进程。
+    if (gFFI.serverModel.hideCm &&
+        gFFI.serverModel.clients.any((c) => c.authorized)) {
+      minimizeCmWindowNow();
+      return false;
+    }
     var tabController = gFFI.serverModel.tabController;
     final connLength = tabController.length;
     if (connLength <= 1) {
@@ -1464,3 +1478,4 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
     );
   }
 }
+

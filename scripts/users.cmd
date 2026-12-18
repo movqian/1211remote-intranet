@@ -8,7 +8,7 @@ rem   users.cmd reset <username> <new-password>
 rem Notes: password must be at least 8 characters. The service keeps running while
 rem        you change accounts; new/changed passwords take effect on next login.
 
-set "ACCOUNT_DIR=C:/Users/Administrator/WorkBuddy/2026-12-11-14-10-10/account-server"
+set "ACCOUNT_DIR=C:/1211Remote-build/repo/account-server"
 if not exist "%ACCOUNT_DIR%/server.mjs" (
   echo ERROR: account-server not found at %ACCOUNT_DIR%
   exit /b 1

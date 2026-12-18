@@ -28,6 +28,6 @@ set "NO_PROXY="
 
 cd /d C:/1211Remote-build/vcpkg3
 "%VCPKG_ROOT%/vcpkg.exe" remove aom:x64-windows-static libvpx:x64-windows-static libyuv:x64-windows-static opus:x64-windows-static libjpeg-turbo:x64-windows-static --recurse --x-install-root=C:/1211Remote-build/vcpkg3/installed
-"%VCPKG_ROOT%/vcpkg.exe" install aom:x64-windows-static libvpx:x64-windows-static libyuv:x64-windows-static opus:x64-windows-static libjpeg-turbo:x64-windows-static --overlay-ports=C:/1211Remote-build/overlay-custom --overlay-triplets=C:/Users/Administrator/WorkBuddy/2026-12-11-14-10-10/src/res/vcpkg-triplets --x-install-root=C:/1211Remote-build/vcpkg3/installed
+"%VCPKG_ROOT%/vcpkg.exe" install aom:x64-windows-static libvpx:x64-windows-static libyuv:x64-windows-static opus:x64-windows-static libjpeg-turbo:x64-windows-static --overlay-ports=C:/1211Remote-build/overlay-custom --overlay-triplets=C:/1211Remote-build/repo/src/res/vcpkg-triplets --x-install-root=C:/1211Remote-build/vcpkg3/installed
 echo VCPKG_EXIT=%ERRORLEVEL%
 exit /b %ERRORLEVEL%

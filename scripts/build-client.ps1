@@ -19,7 +19,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$src      = 'C:\Users\Administrator\WorkBuddy\2026-12-11-14-10-10\src'
+$src      = 'C:\1211Remote-build\repo\src'
 $flutter  = Join-Path $Root 'flutter'
 $llvm     = Join-Path $Root 'LLVM'
 $vcpkg    = Join-Path $Root 'vcpkg3'

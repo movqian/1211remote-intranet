@@ -19,6 +19,6 @@ cd /d C:/1211Remote-build/vcpkg3
 echo === env check ===
 echo INCLUDE=%INCLUDE%
 echo.
-"%VCPKG_ROOT%/vcpkg.exe" install libvpx:x64-windows-static --overlay-triplets=C:/Users/Administrator/WorkBuddy/2026-12-11-14-10-10/src/res/vcpkg-triplets --x-install-root=C:/1211Remote-build/vcpkg3/installed-test --clean-after-build
+"%VCPKG_ROOT%/vcpkg.exe" install libvpx:x64-windows-static --overlay-triplets=C:/1211Remote-build/repo/src/res/vcpkg-triplets --x-install-root=C:/1211Remote-build/vcpkg3/installed-test --clean-after-build
 echo VCPKG_EXIT=%ERRORLEVEL%
 exit /b %ERRORLEVEL%

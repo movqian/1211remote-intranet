@@ -1167,69 +1167,144 @@ fn get_last_input_cursor_pos() -> (i32, i32) {
     (lock.x, lock.y)
 }
 
+/// 被控端本地鼠标优先（Windows）：
+/// 通过低级鼠标钩子（WH_MOUSE_LL）实时感知「物理鼠标」活动——本机用户一旦动鼠标/点击，
+/// 在随后 `LOCAL_MOUSE_HOLD_MS` 毫秒内忽略所有远端注入的鼠标事件，让本机用户始终优先，
+/// 不会再出现本机鼠标被远程「抢走」的情况。钩子通过 LLMHF_INJECTED 标志区分物理输入与
+/// 远端注入（enigo 走 SendInput/mouse_event，均带注入标志），不会误判。
+#[cfg(windows)]
+mod local_mouse_priority {
+    use super::*;
+    use std::sync::atomic::{AtomicI64, AtomicU8};
+    use winapi::shared::minwindef::{LPARAM, LRESULT, WPARAM};
+    use winapi::um::libloaderapi::GetModuleHandleA;
+    use winapi::um::winuser::{
+        CallNextHookEx, DispatchMessageA, GetMessageA, MSG, MSLLHOOKSTRUCT, SetWindowsHookExA,
+        TranslateMessage, UnhookWindowsHookEx, LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED,
+        WH_MOUSE_LL,
+    };
+
+    /// 本机物理鼠标最后一次活动后，远端鼠标被忽略的时间（毫秒）。
+    const LOCAL_MOUSE_HOLD_MS: i64 = 800;
+
+    static LAST_LOCAL_MOUSE_MS: AtomicI64 = AtomicI64::new(0);
+    static HOOK_STARTED: AtomicBool = AtomicBool::new(false);
+    static REMOTE_BUTTONS_DOWN: AtomicU8 = AtomicU8::new(0);
+    static LOCAL_OVERRIDING: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "system" fn mouse_hook_proc(
+        code: i32,
+        w_param: WPARAM,
+        l_param: LPARAM,
+    ) -> LRESULT {
+        if code >= 0 && l_param != 0 {
+            let info = &*(l_param as *const MSLLHOOKSTRUCT);
+            // 只认物理鼠标：远端注入（SendInput / mouse_event）带 INJECTED 标志，不算本地活动。
+            if info.flags & (LLMHF_INJECTED | LLMHF_LOWER_IL_INJECTED) == 0 {
+                LAST_LOCAL_MOUSE_MS.store(get_time(), Ordering::Relaxed);
+            }
+        }
+        CallNextHookEx(std::ptr::null_mut(), code, w_param, l_param)
+    }
+
+    fn ensure_hook() {
+        if HOOK_STARTED.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        std::thread::spawn(|| unsafe {
+            // 低级钩子绑定安装线程所在桌面：跟随当前输入桌面（与远端鼠标注入同一桌面）。
+            crate::platform::windows::try_change_desktop();
+            let hook = SetWindowsHookExA(
+                WH_MOUSE_LL,
+                Some(mouse_hook_proc),
+                GetModuleHandleA(std::ptr::null()),
+                0,
+            );
+            if hook.is_null() {
+                HOOK_STARTED.store(false, Ordering::SeqCst);
+                log::warn!(
+                    "install local mouse hook failed: {}",
+                    std::io::Error::last_os_error()
+                );
+                return;
+            }
+            log::info!("local mouse priority hook installed");
+            let mut msg: MSG = std::mem::zeroed();
+            // 必须跑消息循环，系统才会回调低级钩子。
+            while GetMessageA(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                TranslateMessage(&msg);
+                DispatchMessageA(&msg);
+            }
+            UnhookWindowsHookEx(hook);
+        });
+    }
+
+    /// 释放远端此前按下、但因本地接管被丢弃了 up 事件的鼠标键。
+    fn release_remote_buttons() {
+        let bits = REMOTE_BUTTONS_DOWN.swap(0, Ordering::SeqCst);
+        if bits == 0 {
+            return;
+        }
+        let mut en = ENIGO.lock().unwrap();
+        if bits & (MOUSE_BUTTON_LEFT as u8) != 0 {
+            en.mouse_up(MouseButton::Left);
+        }
+        if bits & (MOUSE_BUTTON_RIGHT as u8) != 0 {
+            en.mouse_up(MouseButton::Right);
+        }
+        if bits & (MOUSE_BUTTON_WHEEL as u8) != 0 {
+            en.mouse_up(MouseButton::Middle);
+        }
+        if bits & (MOUSE_BUTTON_BACK as u8) != 0 {
+            en.mouse_up(MouseButton::Back);
+        }
+        if bits & (MOUSE_BUTTON_FORWARD as u8) != 0 {
+            en.mouse_up(MouseButton::Forward);
+        }
+    }
+
+    /// 远端鼠标按下/抬起时同步按钮状态，便于本地抢占时释放残留按键。
+    pub fn note_remote_event(evt_type: i32, buttons: i32) {
+        let bit = (buttons & 0x1f) as u8;
+        if bit == 0 {
+            return;
+        }
+        if evt_type == MOUSE_TYPE_DOWN {
+            REMOTE_BUTTONS_DOWN.fetch_or(bit, Ordering::SeqCst);
+        } else if evt_type == MOUSE_TYPE_UP {
+            REMOTE_BUTTONS_DOWN.fetch_and(!bit, Ordering::SeqCst);
+        }
+    }
+
+    /// 远端鼠标事件此刻是否应让位于被控端本地鼠标。
+    pub fn remote_mouse_blocked() -> bool {
+        ensure_hook();
+        let last = LAST_LOCAL_MOUSE_MS.load(Ordering::Relaxed);
+        let local_active = last > 0 && get_time() - last < LOCAL_MOUSE_HOLD_MS;
+        if local_active {
+            if !LOCAL_OVERRIDING.swap(true, Ordering::SeqCst) {
+                // 本地刚接管：放掉远端可能还按着的鼠标键，避免本地用户被动跟着拖拽。
+                release_remote_buttons();
+            }
+            return true;
+        }
+        if LOCAL_OVERRIDING.swap(false, Ordering::SeqCst) {
+            // 本地停止操作，恢复远端控制。
+            REMOTE_BUTTONS_DOWN.store(0, Ordering::SeqCst);
+        }
+        false
+    }
+}
+
 // check if mouse is moved by the controlled side user to make controlled side has higher mouse priority than remote.
 fn active_mouse_(_conn: i32) -> bool {
-    true
-    /* this method is buggy (not working on macOS, making fast moving mouse event discarded here) and added latency (this is blocking way, must do in async way), so we disable it for now
-    // out of time protection
-    if LATEST_SYS_CURSOR_POS
-        .lock()
-        .unwrap()
-        .0
-        .map(|t| t.elapsed() > MOUSE_MOVE_PROTECTION_TIMEOUT)
-        .unwrap_or(true)
+    #[cfg(windows)]
     {
-        return true;
-    }
-
-    // last conn input may be protected
-    if LATEST_PEER_INPUT_CURSOR.lock().unwrap().conn != conn {
-        return false;
-    }
-
-    let in_active_dist = |a: i32, b: i32| -> bool { (a - b).abs() < MOUSE_ACTIVE_DISTANCE };
-
-    // Check if input is in valid range
-    match crate::get_cursor_pos() {
-        Some((x, y)) => {
-            let (last_in_x, last_in_y) = get_last_input_cursor_pos();
-            let mut can_active = in_active_dist(last_in_x, x) && in_active_dist(last_in_y, y);
-            // The cursor may not have been moved to last input position if system is busy now.
-            // While this is not a common case, we check it again after some time later.
-            if !can_active {
-                // 100 micros may be enough for system to move cursor.
-                // Mouse inputs on macOS are asynchronous. 1. Put in a queue to process in main thread. 2. Send event async.
-                // More reties are needed on macOS.
-                #[cfg(not(target_os = "macos"))]
-                let retries = 10;
-                #[cfg(target_os = "macos")]
-                let retries = 100;
-                #[cfg(not(target_os = "macos"))]
-                let sleep_interval: u64 = 10;
-                #[cfg(target_os = "macos")]
-                let sleep_interval: u64 = 30;
-                for _retry in 0..retries {
-                    std::thread::sleep(std::time::Duration::from_micros(sleep_interval));
-                    // Sleep here can also somehow suppress delay accumulation.
-                    if let Some((x2, y2)) = crate::get_cursor_pos() {
-                        let (last_in_x, last_in_y) = get_last_input_cursor_pos();
-                        can_active = in_active_dist(last_in_x, x2) && in_active_dist(last_in_y, y2);
-                        if can_active {
-                            break;
-                        }
-                    }
-                }
-            }
-            if !can_active {
-                let mut lock = LATEST_PEER_INPUT_CURSOR.lock().unwrap();
-                lock.x = INVALID_CURSOR_POS / 2;
-                lock.y = INVALID_CURSOR_POS / 2;
-            }
-            can_active
+        if local_mouse_priority::remote_mouse_blocked() {
+            return false;
         }
-        None => true,
     }
-    */
+    true
 }
 
 pub fn handle_pointer_(evt: &PointerDeviceEvent, conn: i32) {
@@ -1291,6 +1366,8 @@ pub fn handle_mouse_simulation_(evt: &MouseEvent, conn: i32) {
     crate::platform::windows::try_change_desktop();
     let buttons = evt.mask >> 3;
     let evt_type = evt.mask & MOUSE_TYPE_MASK;
+    #[cfg(windows)]
+    local_mouse_priority::note_remote_event(evt_type, buttons);
     let mut en = ENIGO.lock().unwrap();
     #[cfg(target_os = "macos")]
     en.set_ignore_flags(enigo_ignore_flags());

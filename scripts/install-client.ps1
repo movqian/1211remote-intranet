@@ -19,7 +19,7 @@
 卸载：scripts\uninstall-client.ps1
 #>
 param(
-    [string]$Source = "C:\Users\Administrator\WorkBuddy\2026-12-11-14-10-10\src\flutter\build\windows\x64\runner\Release",
+    [string]$Source = "C:\1211Remote-build\repo\src\flutter\build\windows\x64\runner\Release",
     [string]$Target = "$env:ProgramFiles\1211Remote",
     [string]$BuildDate = ""
 )
@@ -69,7 +69,7 @@ Write-Host "[3/6] 写 InstallState 注册表（BuildDate=$BuildDate）" -Foregro
 $key = "HKLM:\Software\$appName\InstallState\$appName"
 New-Item -Path $key -Force | Out-Null
 Set-ItemProperty -Path $key -Name 'InstallLocation' -Value $Target
-Set-ItemProperty -Path $key -Name 'Version' -Value '1.5.5.0'
+Set-ItemProperty -Path $key -Name 'Version' -Value '1.5.9.0'
 Set-ItemProperty -Path $key -Name 'BuildDate' -Value $BuildDate
 
 Write-Host "[4/6] 注册/启动服务" -ForegroundColor Cyan

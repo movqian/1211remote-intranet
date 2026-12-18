@@ -661,13 +661,17 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           await rustDeskWinManager.closeAllSubWindows();
           bind.mainGotoInstall();
         });
-      } else if (bind.mainIsInstalledLowerVersion()) {
+      } else if (bind.mainIsInstalledLowerVersion() &&
+          !isCardClosed &&
+          bind.mainGetLocalOption(key: 'lower-version-tip-closed') != 'N') {
         return buildInstallCard(
             "Status", "Your installation is lower version.", "Click to upgrade",
             () async {
           await rustDeskWinManager.closeAllSubWindows();
           bind.mainUpdateMe();
-        });
+        },
+            closeButton: true,
+            closeOption: 'lower-version-tip-closed');
       }
     } else if (isMacOS) {
       final isOutgoingOnly = bind.isOutgoingOnly();

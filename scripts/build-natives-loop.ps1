@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 
 $vcpkgRoot = 'C:\1211Remote-build\vcpkg3'
-$src       = 'C:\Users\Administrator\WorkBuddy\2026-12-11-14-10-10\src'
+$src       = 'C:\1211Remote-build\repo\src'
 $dl        = Join-Path $vcpkgRoot 'downloads'
 $log       = 'C:\1211Remote-build\vcpkg-out.log'
 $sdk       = 'C:\Program Files (x86)\Windows Kits\10'

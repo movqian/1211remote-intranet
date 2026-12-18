@@ -24,6 +24,6 @@ set "FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn"
 set "CARGO_NET_GIT_FETCH_WITH_CLI=true"
 set "PATH=C:/1211Remote-build/flutter/bin;%USERPROFILE%/.cargo/bin;%PATH%"
 
-cd /d C:/Users/Administrator/WorkBuddy/2026-12-11-14-10-10/src
+cd /d C:/1211Remote-build/repo/src
 python .\build.py --portable --flutter --hwcodec
 exit /b %ERRORLEVEL%

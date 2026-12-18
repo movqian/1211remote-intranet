@@ -645,7 +645,7 @@ route('PATCH', '/api/v1/admin/settings', async (req, res) => {
 // RustDesk 客户端自带的登录框 / 地址簿走 Pro 的 /api/* 契约，挂在这里
 installProApi({
   route, db, readJson, str, verifyPassword, signToken, verifyToken, uid, nowIso, clientIp,
-  throttled, bumpFail, failCounter, ACCESS_TTL_S, getSetting, ONLINE_TTL_MS,
+  throttled, bumpFail, failCounter, ACCESS_TTL_S, getSetting, ONLINE_TTL_MS, DATA_DIR,
 });
 
 const MIME = {

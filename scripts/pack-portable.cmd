@@ -15,9 +15,11 @@ set "https_proxy="
 set "HTTP_PROXY="
 set "HTTPS_PROXY="
 
-set "REL=C:/Users/Administrator/WorkBuddy/2026-12-11-14-10-10/src/flutter/build/windows/x64/runner/Release"
+set "REL=C:/1211Remote-build/repo/src/flutter/build/windows/x64/runner/Release"
+rem 固定使用带 brotli 模块的 Python（默认 PATH 里的 python 可能没有 brotli）
+set "PY=C:/Program Files/Python314/python.exe"
 
-cd /d C:/Users/Administrator/WorkBuddy/2026-12-11-14-10-10/src
+cd /d C:/1211Remote-build/repo/src
 
 rem step 1: rename shipped executable to 1211Remote.exe
 rem IMPORTANT: always prefer the freshly built rustdesk.exe; a stale 1211Remote.exe
@@ -42,20 +44,20 @@ cargo build --release --manifest-path libs/portable/Cargo.toml
 if errorlevel 1 exit /b 1
 
 rem step 3: pack (brotli comes from the local wheel installed earlier)
-cd /d C:/Users/Administrator/WorkBuddy/2026-12-11-14-10-10/src/libs/portable
-python generate.py -f "%REL%" -o . -e "%REL%/1211Remote.exe"
+cd /d C:/1211Remote-build/repo/src/libs/portable
+"%PY%" generate.py -f "%REL%" -o . -e "%REL%/1211Remote.exe"
 if errorlevel 1 exit /b 1
 
-cd /d C:/Users/Administrator/WorkBuddy/2026-12-11-14-10-10/src
+cd /d C:/1211Remote-build/repo/src
 rem IMPORTANT: the file name must NOT end with "install.exe". libs\portable\src\main.rs:286
 rem treats *install.exe as "extract + run --install", and --install copies only the exe
 rem and the top-level dlls into Program Files, leaving data\ behind -> the app starts and
 rem exits immediately. Without the "install" suffix it extracts to %LOCALAPPDATA%\1211Remote
 rem and runs there, which is the real portable behaviour.
 rem deliver to the repo root, where the user picks the file up
-if exist ..\1211Remote-1.5.5-portable.exe del ..\1211Remote-1.5.5-portable.exe
-if exist 1211Remote-1.5.5-portable.exe del 1211Remote-1.5.5-portable.exe
-if exist ..\1211Remote-1.5.5-install.exe del ..\1211Remote-1.5.5-install.exe
-move /y target\release\rustdesk-portable-packer.exe ..\1211Remote-1.5.5-portable.exe
+if exist ..\1211Remote-1.5.9-portable.exe del ..\1211Remote-1.5.9-portable.exe
+if exist 1211Remote-1.5.9-portable.exe del 1211Remote-1.5.9-portable.exe
+if exist ..\1211Remote-1.5.9-install.exe del ..\1211Remote-1.5.9-install.exe
+move /y target\release\rustdesk-portable-packer.exe ..\1211Remote-1.5.9-portable.exe
 echo PACK_EXIT=%ERRORLEVEL%
 exit /b %ERRORLEVEL%

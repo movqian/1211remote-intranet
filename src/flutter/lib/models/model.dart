@@ -125,6 +125,7 @@ class FfiModel with ChangeNotifier {
   bool _androidDocumentPickerActive = false;
   bool _androidDocumentPickerInterruptedConnection = false;
   bool _viewOnly = false;
+  bool _pendingWatchUnlock = false;
   bool _showMyCursor = false;
   WeakReference<FFI> parent;
   late final SessionID sessionId;
@@ -167,6 +168,8 @@ class FfiModel with ChangeNotifier {
   bool get isPeerWindows => _pi.platform == kPeerPlatformWindows;
 
   bool get viewOnly => _viewOnly;
+  // 进入远程桌面后的初始「观看模式」是否还未点击解锁（点击画面后进入操作模式）。
+  bool get pendingWatchUnlock => _pendingWatchUnlock;
   bool get showMyCursor => _showMyCursor;
 
   set inputBlocked(v) {
@@ -736,7 +739,8 @@ class FfiModel with ChangeNotifier {
     final k = evt['k'];
     final v = evt['v'];
     if (k == kOptionToggleViewOnly) {
-      setViewOnly(peer, v as bool);
+      // 会话状态同步：初始观看模式下忽略，避免刚进远程就被 Rust 侧 view-only=false 覆盖。
+      setViewOnly(peer, v as bool, fromSync: true);
     } else if (k == 'keyboard_mode') {
       parent.target?.inputModel.updateKeyboardMode();
     } else if (k == 'input_source') {
@@ -1470,10 +1474,12 @@ class FfiModel with ChangeNotifier {
       parent.target?.elevationModel.onPeerInfo(_pi);
     }
     if (connType == ConnType.defaultConn) {
+      // 连接建立后按 Rust 选项同步观看状态；处于初始观看（pendingWatchUnlock）时不覆盖。
       setViewOnly(
           peerId,
           bind.sessionGetToggleOptionSync(
-              sessionId: sessionId, arg: kOptionToggleViewOnly));
+              sessionId: sessionId, arg: kOptionToggleViewOnly),
+          fromSync: true);
       setShowMyCursor(bind.sessionGetToggleOptionSync(
           sessionId: sessionId, arg: kOptionToggleShowMyCursor));
     }
@@ -1832,8 +1838,14 @@ class FfiModel with ChangeNotifier {
     }
   }
 
-  void setViewOnly(String id, bool value) {
+  void setViewOnly(String id, bool value, {bool fromSync = false}) {
     if (versionCmp(_pi.version, '1.2.0') < 0) return;
+    // 初始观看（点击画面解锁）期间忽略来自会话/选项的同步（例如连接就绪时
+    // peer info 按 Rust 侧 view-only=false 回写），否则一进入远程就变成可操作、
+    // 底部提示条也不会出现。只有用户主动切换（fromSync=false）才结束初始观看。
+    if (fromSync && _pendingWatchUnlock) return;
+    // 手动切换观看模式（工具栏 / 快捷键）后，不再是「初始观看、点击解锁」状态。
+    _pendingWatchUnlock = false;
     // tmp fix for https://github.com/rustdesk/rustdesk/pull/3706#issuecomment-1481242389
     // because below rx not used in mobile version, so not initialized, below code will cause crash
     // current our flutter code quality is fucking shit now. !!!!!!!!!!!!!!!!
@@ -1856,6 +1868,39 @@ class FfiModel with ChangeNotifier {
   void setShowMyCursor(bool value) {
     if (_showMyCursor != value) {
       _showMyCursor = value;
+      notifyListeners();
+    }
+  }
+
+  /// 进入远程桌面时的初始观看模式：先不接管被控端的鼠标键盘（只接收画面），
+  /// 等用户在远程画面上点击鼠标后再进入操作模式。仅作用于本端输入门控，
+  /// 不改变 Rust 侧的 view-only 会话选项（不影响剪贴板/文件传输等）。
+  void enterWatchModeOnStart(String id) {
+    _pendingWatchUnlock = true;
+    try {
+      // 观看时显示远端光标（与 view-mode 行为一致），方便观察被控端操作。
+      ShowRemoteCursorState.find(id).value = true;
+    } catch (e) {
+      //
+    }
+    if (!_viewOnly) {
+      _viewOnly = true;
+      notifyListeners();
+    }
+  }
+
+  /// 初始观看模式下点击远程画面：进入操作模式（这次点击只用于解锁，不转发给被控端）。
+  void leaveWatchModeOnClick(String id) {
+    if (!_pendingWatchUnlock) return;
+    _pendingWatchUnlock = false;
+    try {
+      ShowRemoteCursorState.find(id).value = bind.sessionGetToggleOptionSync(
+          sessionId: sessionId, arg: 'show-remote-cursor');
+    } catch (e) {
+      //
+    }
+    if (_viewOnly) {
+      _viewOnly = false;
       notifyListeners();
     }
   }

@@ -18,6 +18,6 @@ set "LIB=%SDK%\Lib\%SDKVER%\ucrt\x64;%SDK%\Lib\%SDKVER%\um\x64;%LIB%"
 
 set VCPKG_ROOT=C:/1211Remote-build/vcpkg3
 set VCPKG_DEFAULT_TRIPLET=x64-windows-static
-cd /d C:/Users/Administrator/WorkBuddy/2026-12-11-14-10-10/src
+cd /d C:/1211Remote-build/repo/src
 "C:/1211Remote-build/vcpkg3/vcpkg.exe" install --triplet x64-windows-static --x-install-root=C:/1211Remote-build/vcpkg3/installed
 exit /b %ERRORLEVEL%

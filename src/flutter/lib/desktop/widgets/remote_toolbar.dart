@@ -2746,11 +2746,19 @@ class _KeyboardMenu extends StatelessWidget {
         onChanged: enabled
             ? (value) async {
                 if (value == null) return;
-                await bind.sessionToggleOption(
-                    sessionId: ffi.sessionId, value: kOptionToggleViewOnly);
+                // 以目标状态为准同步：进入远程桌面时可能处于「初始观看模式」，
+                // 此时 Rust 侧的 view-only 选项仍是关的，不能盲目 toggle。
+                final rustViewOnly = await bind.sessionGetToggleOption(
+                        sessionId: ffi.sessionId, arg: kOptionToggleViewOnly) ??
+                    false;
+                if (rustViewOnly != value) {
+                  await bind.sessionToggleOption(
+                      sessionId: ffi.sessionId, value: kOptionToggleViewOnly);
+                }
                 final viewOnly = await bind.sessionGetToggleOption(
-                    sessionId: ffi.sessionId, arg: kOptionToggleViewOnly);
-                ffiModel.setViewOnly(id, viewOnly ?? value);
+                        sessionId: ffi.sessionId, arg: kOptionToggleViewOnly) ??
+                    value;
+                ffiModel.setViewOnly(id, viewOnly);
                 final showMyCursor = await bind.sessionGetToggleOption(
                     sessionId: ffi.sessionId, arg: kOptionToggleShowMyCursor);
                 ffiModel.setShowMyCursor(showMyCursor ?? value);

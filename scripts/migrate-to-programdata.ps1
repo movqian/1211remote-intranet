@@ -14,7 +14,7 @@
 # Run:  powershell -ExecutionPolicy Bypass -File scripts\migrate-to-programdata.ps1
 
 $ErrorActionPreference = 'Stop'
-$src = 'C:\Users\Administrator\WorkBuddy\2026-12-11-14-10-10'
+$src = 'C:\1211Remote-build\repo'
 $P = 'C:\ProgramData\1211Remote'
 
 function Say($m) { Write-Host "[migrate] $m" }

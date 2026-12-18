@@ -9,6 +9,8 @@ import 'package:get/get.dart';
 
 import '../common.dart';
 import '../utils/http_service.dart' as http;
+import '../common/remote_status.dart';
+import '../common/ota_service.dart';
 import 'model.dart';
 import 'platform_model.dart';
 
@@ -137,6 +139,8 @@ class UserModel {
 
   Future<void> reset({bool resetOther = false}) async {
     _stopHeartbeat();
+    clearRemoteBusyPeers();
+    OtaService.instance.onLoggedOut();
     await bind.mainSetLocalOption(key: 'access_token', value: '');
     await bind.mainSetLocalOption(key: 'user_info', value: '');
     // 换账号/换服务器后地址簿版本号要清掉，否则拿旧号一比以为没变化，不重拉
@@ -166,20 +170,26 @@ class UserModel {
   // ---------------------------------------------------------------- 心跳
   //
   // 账号服务靠 last_seen 判断设备在线（60s 无心跳即离线）。官方客户端只会在
-  // 登录时上报一次，之后列表里的「在线」就不准了；这里登录后每 20s 补一次。
+  // 登录时上报一次，之后列表里的「在线」状态就不准了；这里登录后每 10s 补一次。
   // 端点是 /api/heartbeat，属于本服务端的扩展，官方 Pro 没有。
   //
-  // 响应里还带 abVersion（地址簿版本号）。后台改了设备名/分组/备注/免密密码，
-  // 服务端就把这个号 +1；这里发现比自己记的新，就地重拉一次地址簿，
-  // 于是「后台改名 → 列表和窗口标题自动跟着变」，不用手动刷新或重开窗口。
+  // 响应里带回：
+  //   abVersion：地址簿版本号。后台改了设备名/分组/备注/免密密码，服务端就把它 +1；
+  //     这里发现比自己记的新，就地重拉一次地址簿，于是「后台改名 → 列表和窗口标题
+  //     自动跟着变」，不用手动刷新或重开窗口。
+  //   remotePeers：当前正被远程控制的设备 ID 列表，喂给 remote_status 的
+  //     remoteBusyPeerIds，地址簿卡片据此显示「正在远程」标记。
   Timer? _heartbeatTimer;
   bool _abRepulling = false;
 
   void _startHeartbeat() {
     _heartbeatTimer?.cancel();
     _heartbeatTimer =
-        Timer.periodic(const Duration(seconds: 20), (_) => _sendHeartbeat());
+        Timer.periodic(const Duration(seconds: 10), (_) => _sendHeartbeat());
     _sendHeartbeat();
+    // OTA：有连入的远程会话时自动升级让路；登录后启动周期检查并上报上次升级结果
+    OtaService.instance.busyChecker = () => gFFI.serverModel.clients.isNotEmpty;
+    OtaService.instance.onLoggedIn();
   }
 
   void _stopHeartbeat() {
@@ -209,9 +219,18 @@ class UserModel {
           .timeout(const Duration(seconds: 6));
       if (resp.statusCode != 200) return;
       final body = jsonDecode(resp.body);
-      final version = body is Map ? body['abVersion'] : null;
-      if (version is int) {
-        await _maybeRepullAb(version);
+      if (body is Map) {
+        // 「正在远程」设备集合：每轮心跳都以服务端为准整体覆盖
+        applyRemoteBusyPeers(body['remotePeers']);
+        final version = body['abVersion'];
+        if (version is int) {
+          await _maybeRepullAb(version);
+        }
+        // OTA：服务端当前推送的版本号，比本机新就择机自动升级
+        final otaVersion = body['otaVersion'];
+        if (otaVersion is String && otaVersion.isNotEmpty) {
+          OtaService.instance.onServerVersionHint(otaVersion);
+        }
       }
     } catch (e) {
       debugPrint('heartbeat failed: $e');

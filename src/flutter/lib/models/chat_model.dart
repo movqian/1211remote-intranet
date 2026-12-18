@@ -387,7 +387,10 @@ class ChatModel with ChangeNotifier {
       return;
     }
     if (text.isEmpty) return;
-    if (desktopType == DesktopType.cm) {
+    // 1211Remote：被控端连接管理窗口默认隐藏时不因聊天消息弹窗
+    // （隐藏模式下 timer 会立刻把它收回去，弹出来只会闪一下、打断本机操作）
+    if (desktopType == DesktopType.cm &&
+        parent.target?.serverModel.hideCm != true) {
       await showCmWindow();
     }
     String? peerId;
@@ -448,7 +451,10 @@ class ChatModel with ChangeNotifier {
         return;
       }
       if (isDesktop) {
-        windowOnTop(null);
+        // 被控隐藏模式（连接管理窗口默认最小化在任务栏）：收到远端消息不主动把窗口弹出来打断本机操作。
+        if (!(desktopType == DesktopType.cm && session.serverModel.hideCm)) {
+          windowOnTop(null);
+        }
         // disable auto jumpTo other tab when hasFocus, and mark unread message
         final currentSelectedTab =
             session.serverModel.tabController.state.value.selectedTabInfo;

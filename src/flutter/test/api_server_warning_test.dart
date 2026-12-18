@@ -9,7 +9,7 @@ void main() {
       '': false,
       'https://api.example.com': false,
       'http://api.example.com': true,
-      'http://192.168.1.13:13000': true,
+      'http://192.0.2.1:13000': true,
       'http://localhost:21114': false,
       'http://127.0.0.1:21114': false,
       'http://[::1]:21114': false,

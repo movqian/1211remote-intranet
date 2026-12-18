@@ -2498,7 +2498,33 @@ impl Connection<'_> {
             && crate::get_builtin_option(keys::OPTION_ONE_WAY_FILE_TRANSFER) != "Y"
     }
 
+    /// 被控端 CM 显示的连接方名称：优先用本机记录的设备重命名（alias），
+    /// 其次主机名，最后才回退到登录账号显示名（lr.my_name，通常是 "Admin"）。
+    fn resolve_peer_display_name(peer_id: &str, fallback: &str) -> String {
+        let id = peer_id.trim();
+        if !id.is_empty() {
+            let peer = config::PeerConfig::load(id);
+            if let Some(alias) = peer.options.get("alias") {
+                let alias = alias.trim();
+                if !alias.is_empty() {
+                    return alias.to_owned();
+                }
+            }
+            let hostname = peer.info.hostname.trim();
+            if !hostname.is_empty() {
+                return hostname.to_owned();
+            }
+        }
+        let fallback = fallback.trim();
+        if fallback.is_empty() {
+            id.to_owned()
+        } else {
+            fallback.to_owned()
+        }
+    }
+
     fn try_start_cm(&mut self, peer_id: String, name: String, authorized: bool) {
+        let name = Self::resolve_peer_display_name(&peer_id, &name);
         self.send_to_cm(ipc::Data::Login {
             id: self.inner.id(),
             is_file_transfer: self.file_transfer.is_some(),

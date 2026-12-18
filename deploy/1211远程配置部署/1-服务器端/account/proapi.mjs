@@ -17,6 +17,9 @@
 //   GET  /api/device-group/accessible group_model.dart:105 {total,data:[{name}]}
 //   GET  /api/peers                 group_model.dart:226  {total,data:[PeerPayload]}
 //   GET  /api/audit                 dialog.dart:1670      {total,data:[]}
+//   POST /api/heartbeat             客户端在线/版本号/正在远程集合（本服务端扩展）
+//   POST /api/remote/heartbeat      控制端远程桌面窗口存活上报（本服务端扩展）
+//   POST /api/remote/end            控制端远程桌面窗口关闭上报（本服务端扩展）
 //
 // 地址簿选 legacy 模式：只需一个 GET 和一个 POST，读写都在 /api/ab 上，
 // 比非 legacy 的 /api/ab/peers + tags + peer/add + peer/update 一套少一半工作。
@@ -27,7 +30,13 @@
 //   - hbbs 的 peer 表不存设备名（RegisterPeer 只发 id+serial），设备名只能
 //     来自「某台机器登录过一次」时上报的 hostname，未登录过的设备只能显示 ID。
 
-const PLATFORM = { win: 'Windows', windows: 'Windows', macos: 'Mac OS', linux: 'Linux', android: 'Android' };
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+const PLATFORM = { win: 'Windows', windows: 'Windows', macos: 'Mac OS', linux: 'Linux', android: 'Android', ios: 'iOS' };
 
 function platformOf(os) {
   return PLATFORM[String(os || '').toLowerCase()] || 'Windows';
@@ -99,9 +108,108 @@ export function installProApi(ctx) {
 
   const now = () => Date.now();
 
+  // ---------------------------------------------------------------- 正在远程状态
+  //
+  // 控制端的远程桌面窗口起来后每 10s 上报一次 /api/remote/heartbeat，关闭时上报
+  // /api/remote/end；超过 TTL 没心跳就自动视为已结束（控制端崩溃/断网兜底）。
+  // 按 peer_id 全局共享：同一台桌面不管是谁在控，其它客户端的地址簿都能看到标记。
+  const REMOTE_ACTIVE_TTL_MS = Number(process.env.REMOTE_ACTIVE_TTL_MS) || 35_000;
+  db.exec(`CREATE TABLE IF NOT EXISTS remote_sessions (
+    user_id    TEXT NOT NULL,
+    peer_id    TEXT NOT NULL,
+    controller TEXT NOT NULL,
+    last_seen  INTEGER NOT NULL,
+    started_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, peer_id, controller)
+  )`);
+  const activeRemotePeers = () => {
+    const cutoff = now() - REMOTE_ACTIVE_TTL_MS;
+    return db.prepare(
+      'SELECT DISTINCT peer_id FROM remote_sessions WHERE last_seen >= ? ORDER BY peer_id'
+    ).all(cutoff).map((r) => r.peer_id);
+  };
+
   function deviceByPeer(userId, peerId) {
     return db.prepare('SELECT * FROM devices WHERE user_id = ? AND peer_id = ?').get(userId, peerId);
   }
+
+  /** 同时接受两类 token：Pro API 客户端的长效 token（必须仍在 pro_tokens 里）与
+   *  管理后台的 v1 短期 token（jti 不是 pro_ 前缀、由同一密钥签发）。用于 OTA
+   *  这类「客户端与管理后台都要调」的端点。 */
+  const authAnyUser = (req, res) => {
+    const h = req.headers.authorization || '';
+    const token = h.startsWith('Bearer ') ? h.slice(7) : '';
+    const payload = token ? ctx.verifyToken(token) : null;
+    if (!payload) { proErr(res, 401, 'Unauthorized'); return null; }
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.sub);
+    if (!user || user.disabled) { proErr(res, 401, 'Unauthorized'); return null; }
+    if (String(payload.jti || '').startsWith('pro')) {
+      const alive = db
+        .prepare('SELECT jti FROM pro_tokens WHERE jti = ? AND expires_at > ?')
+        .get(payload.jti, Date.now());
+      if (!alive) { proErr(res, 401, 'Unauthorized'); return null; }
+    }
+    return { ...user, tokenJti: payload.jti };
+  };
+
+  // ---------------------------------------------------------------- OTA 升级
+  //
+  // 管理后台上传新版客户端整包（zip，内容 = 客户端 app 目录：exe/dll/data），发布为
+  // 最新版本；所有登录本服务的客户端在心跳里拿到 otaVersion，比本机版本新就拉
+  // /api/ota/latest 拿地址/校验值，流式下载并校验 sha256 后执行安装脚本（停服务 →
+  // 覆盖安装目录 → 起服务 → 拉起程序），升级结果回到 /api/ota/report。
+  const OTA_DIR = process.env.OTA_DIR || path.join(ctx.DATA_DIR || process.cwd(), 'ota');
+  const OTA_MAX_BYTES = Number(process.env.OTA_MAX_BYTES) || 300 * 1024 * 1024;
+  db.exec(`CREATE TABLE IF NOT EXISTS ota_releases (
+    id         TEXT PRIMARY KEY,
+    version    TEXT NOT NULL,
+    notes      TEXT NOT NULL DEFAULT '',
+    file_name  TEXT NOT NULL,
+    size       INTEGER NOT NULL DEFAULT 0,
+    sha256     TEXT NOT NULL DEFAULT '',
+    force      INTEGER NOT NULL DEFAULT 0,
+    active     INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  )`);
+  db.exec(`CREATE TABLE IF NOT EXISTS ota_status (
+    peer_id        TEXT PRIMARY KEY,
+    user_id        TEXT NOT NULL DEFAULT '',
+    version        TEXT NOT NULL DEFAULT '',
+    target_version TEXT NOT NULL DEFAULT '',
+    status         TEXT NOT NULL DEFAULT '',
+    message        TEXT NOT NULL DEFAULT '',
+    updated_at     INTEGER NOT NULL
+  )`);
+
+  const parseVer = (v) => String(v || '').replace(/^v/i, '').split('.').map((p) => parseInt(p, 10) || 0);
+  const cmpVer = (a, b) => {
+    const x = parseVer(a), y = parseVer(b);
+    const n = Math.max(x.length, y.length);
+    for (let i = 0; i < n; i++) {
+      const d = (x[i] || 0) - (y[i] || 0);
+      if (d !== 0) return d > 0 ? 1 : -1;
+    }
+    return 0;
+  };
+  const latestOta = () => {
+    const rows = db.prepare('SELECT * FROM ota_releases WHERE active = 1').all();
+    if (!rows.length) return null;
+    rows.sort((a, b) => cmpVer(b.version, a.version) || b.created_at - a.created_at);
+    return rows[0];
+  };
+  const otaPayload = (r) => ({
+    id: r.id,
+    version: r.version,
+    notes: r.notes,
+    size: r.size,
+    sha256: r.sha256,
+    force: !!r.force,
+    active: !!r.active,
+    createdAt: r.created_at,
+    createdBy: r.created_by,
+    download: `/api/ota/download/${r.id}`,
+  });
 
   /**
    * 登记/更新一台设备。调用点两处，各写各的字段，互不覆盖：
@@ -148,7 +256,7 @@ export function installProApi(ctx) {
   const displayName = (row) => nameOf(row) || `设备 ${row.peer_id}`;
 
   // 地址簿里的 peer 形状，见 peer_model.dart Peer.fromJson / toCustomJson
-  function abPeer(row, owner) {
+  function abPeer(row, owner, remoteSet) {
     const tags = row.tags ? String(row.tags).split(',').filter(Boolean) : [];
     return {
       id: row.peer_id,
@@ -170,11 +278,13 @@ export function installProApi(ctx) {
       device_group_name: row.grp || '',
       note: row.note || '',
       same_server: true,
+      // 是否正被远程控制（旧客户端忽略多余字段；新客户端以 /api/heartbeat 的实时集合为准）
+      remote: remoteSet ? remoteSet.has(row.peer_id) : false,
     };
   }
 
   // PeerPayload（group_model.dart 用），字段名与 abPeer 不同
-  function peerPayload(row, owner) {
+  function peerPayload(row, owner, remoteSet) {
     return {
       id: row.peer_id,
       info: {
@@ -191,6 +301,7 @@ export function installProApi(ctx) {
       user_name: owner.display_name || owner.username,
       device_group_name: row.grp || '',
       note: row.note || '',
+      remote: remoteSet ? remoteSet.has(row.peer_id) : false,
     };
   }
 
@@ -255,7 +366,11 @@ export function installProApi(ctx) {
     const b = await readJson(req).catch(() => ({}));
     const peerId = str(b.id, 32);
     // 不可信来源：只允许把「自己账号下的这台设备」标记为离线
-    if (peerId) db.prepare('UPDATE devices SET last_seen = 0 WHERE user_id = ? AND peer_id = ?').run(user.id, peerId);
+    if (peerId) {
+      db.prepare('UPDATE devices SET last_seen = 0 WHERE user_id = ? AND peer_id = ?').run(user.id, peerId);
+      // 这台机器退出登录后不再有远程窗口，顺手撤掉它作为控制端上报的「正在远程」
+      db.prepare('DELETE FROM remote_sessions WHERE user_id = ? AND controller = ?').run(user.id, peerId);
+    }
     proOk(res, {});
   });
 
@@ -268,13 +383,19 @@ export function installProApi(ctx) {
     proOk(res, []);   // 第三方登录（OIDC）不做
   });
 
-  // 客户端心跳：本机每 20s 上报一次自己还在线，地址簿的「在线」状态由此可靠。
+  // 客户端心跳：本机每 10s 上报一次自己还在线，地址簿的「在线」状态由此可靠。
   // 官方 Pro 协议里没有这个端点，是我们自己的扩展，客户端已按此实现。
-  // 响应里带回 abVersion：后台改过这台设备（改名/分组/备注/免密密码）就会变，
-  // 客户端发现比自己记的版本新就自动重拉地址簿，不用重开窗口。
+  // 响应里带回：
+  //   abVersion：后台改过这台设备（改名/分组/备注/免密密码）就会变，
+  //     客户端发现比自己记的版本新就自动重拉地址簿，不用重开窗口。
+  //   remotePeers：当前正被远程控制的设备 peer_id 列表，客户端据此在卡片上显示
+  //     「正在远程」标记（每轮心跳都会带，状态变化最迟一个心跳周期内同步到所有客户端）。
   route('POST', '/api/heartbeat', async (req, res) => {
     const user = authUser(req, res); if (!user) return;
     const abVersion = Number(user.ab_version || 0);
+    const remotePeers = activeRemotePeers();
+    const latest = latestOta();
+    const otaVersion = latest ? latest.version : '';
     const b = await readJson(req).catch(() => ({}));
     const peerId = str(b.id || b.peerId, 32);
     if (!/^\d{6,15}$/.test(peerId)) return proErr(res, 400, 'invalid peer id');
@@ -285,10 +406,41 @@ export function installProApi(ctx) {
         name: str(b.hostname, 64) || undefined,
         os: str(b.os, 32) || undefined,
       });
-      return proOk(res, { ok: true, created: true, deviceId: created && created.id, abVersion });
+      return proOk(res, { ok: true, created: true, deviceId: created && created.id, abVersion, remotePeers, otaVersion });
     }
     db.prepare('UPDATE devices SET last_seen = ? WHERE id = ?').run(now(), row.id);
-    proOk(res, { ok: true, deviceId: row.id, abVersion });
+    proOk(res, { ok: true, deviceId: row.id, abVersion, remotePeers, otaVersion });
+  });
+
+  // ---------------------------------------------------------------- 正在远程上报
+
+  // 控制端远程桌面窗口的存活心跳：带上被控设备 peerId + 本机 controllerId。
+  // 同一台控制机对同一台被控机只存一行，重复心跳只刷新 last_seen。
+  route('POST', '/api/remote/heartbeat', async (req, res) => {
+    const user = authUser(req, res); if (!user) return;
+    const b = await readJson(req).catch(() => ({}));
+    const peerId = str(b.peerId || b.id, 32);
+    if (!/^\d{6,15}$/.test(peerId)) return proErr(res, 400, 'invalid peer id');
+    const controller = str(b.controllerId || b.controller, 32) || `ip:${clientIp(req)}`;
+    const t = now();
+    // 顺手清掉早已过期的僵尸行，表不会无限长
+    db.prepare('DELETE FROM remote_sessions WHERE last_seen < ?').run(t - REMOTE_ACTIVE_TTL_MS * 10);
+    db.prepare(
+      'INSERT INTO remote_sessions (user_id, peer_id, controller, last_seen, started_at) VALUES (?,?,?,?,?) ' +
+      'ON CONFLICT(user_id, peer_id, controller) DO UPDATE SET last_seen = excluded.last_seen'
+    ).run(user.id, peerId, controller, t, t);
+    proOk(res, { ok: true }, 200);
+  });
+
+  route('POST', '/api/remote/end', async (req, res) => {
+    const user = authUser(req, res); if (!user) return;
+    const b = await readJson(req).catch(() => ({}));
+    const peerId = str(b.peerId || b.id, 32);
+    if (!/^\d{6,15}$/.test(peerId)) return proErr(res, 400, 'invalid peer id');
+    const controller = str(b.controllerId || b.controller, 32) || `ip:${clientIp(req)}`;
+    db.prepare('DELETE FROM remote_sessions WHERE user_id = ? AND peer_id = ? AND controller = ?')
+      .run(user.id, peerId, controller);
+    proOk(res, {}, 200);
   });
 
   // ---------------------------------------------------------------- 设备列表
@@ -313,7 +465,8 @@ export function installProApi(ctx) {
     const url = new URL(req.url, 'http://x');
     const rows = db.prepare('SELECT * FROM devices WHERE user_id = ? ORDER BY grp, name').all(user.id);
     const page = paginate(rows, url);
-    proOk(res, { total: page.total, data: page.data.map((r) => peerPayload(r, user)) });
+    const remoteSet = new Set(activeRemotePeers());
+    proOk(res, { total: page.total, data: page.data.map((r) => peerPayload(r, user, remoteSet)) });
   });
 
   // 从账号里删除一台设备。地址簿删除、「设备」页删除都走这里：
@@ -378,9 +531,10 @@ export function installProApi(ctx) {
   route('GET', '/api/ab', async (req, res) => {
     const user = authUser(req, res); if (!user) return;
     const rows = db.prepare('SELECT * FROM devices WHERE user_id = ? ORDER BY grp, name').all(user.id);
+    const remoteSet = new Set(activeRemotePeers());
     const data = {
       tags: [...new Set(rows.flatMap((r) => (r.tags ? String(r.tags).split(',') : [])).filter(Boolean))],
-      peers: rows.map((r) => abPeer(r, user)),
+      peers: rows.map((r) => abPeer(r, user, remoteSet)),
       tag_colors: '{}',
     };
     // licensed_devices 只用来拦住「添加数量」，给个大值即可（ab_model.dart:997）
@@ -445,5 +599,150 @@ export function installProApi(ctx) {
   route('GET', '/api/audit', async (req, res) => {
     const user = authUser(req, res); if (!user) return;
     proOk(res, { total: 0, data: [] });
+  });
+
+  // ---------------------------------------------------------------- OTA 端点
+  //
+  //   POST   /api/ota/publish?version=1.5.6&notes=...&force=0   管理员；body 为升级包 zip 原始字节
+  //   GET    /api/ota/latest?version=1.5.5                      客户端检查更新
+  //   GET    /api/ota/download/:id                              客户端下载升级包（鉴权）
+  //   POST   /api/ota/report                                    客户端上报升级状态
+  //   GET    /api/ota/releases                                  版本列表（管理后台）
+  //   DELETE /api/ota/releases/:id                              管理员；删除版本（连同文件）
+  //   GET    /api/ota/status                                    管理员；各设备最近一次升级结果
+
+  route('POST', '/api/ota/publish', async (req, res) => {
+    const user = authAnyUser(req, res); if (!user) return;
+    if (user.role !== 'admin') return proErr(res, 403, '仅管理员可发布升级包');
+    const url = new URL(req.url, 'http://x');
+    const version = str(url.searchParams.get('version'), 32).replace(/^v/i, '');
+    if (!/^\d+(\.\d+){1,3}$/.test(version)) return proErr(res, 400, '版本号格式应为 x.y.z（如 1.5.6）');
+    const notes = str(url.searchParams.get('notes'), 1000);
+    const force = /^(1|true)$/i.test(url.searchParams.get('force') || '') ? 1 : 0;
+
+    fs.mkdirSync(OTA_DIR, { recursive: true });
+    const id = uid('ota');
+    const tmp = path.join(OTA_DIR, id + '.uploading');
+    const finalPath = path.join(OTA_DIR, id + '.zip');
+    const hash = crypto.createHash('sha256');
+    let size = 0;
+    let tooLarge = false;
+    const meter = new Transform({
+      transform(chunk, _enc, cb) {
+        size += chunk.length;
+        if (size > OTA_MAX_BYTES) { tooLarge = true; return cb(new Error('TOO_LARGE')); }
+        hash.update(chunk);
+        cb(null, chunk);
+      },
+    });
+    try {
+      await pipeline(req, meter, fs.createWriteStream(tmp));
+    } catch (err) {
+      try { fs.unlinkSync(tmp); } catch {}
+      if (tooLarge) return proErr(res, 413, `升级包过大（上限 ${Math.round(OTA_MAX_BYTES / 1048576)} MB）`);
+      return proErr(res, 400, '上传中断：' + (err && err.message ? err.message : 'unknown'));
+    }
+    // 基本校验：zip 魔数 + 必须是客户端整包（含 1211Remote.exe；zip 目录项名不压缩，直接搜）
+    let buf;
+    try { buf = fs.readFileSync(tmp); } catch { buf = null; }
+    const isZip = buf && buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b && (buf[2] === 0x03 || buf[2] === 0x05);
+    if (!isZip) {
+      try { fs.unlinkSync(tmp); } catch {}
+      return proErr(res, 400, '升级包不是 zip 文件');
+    }
+    if (size < 100 * 1024 || !buf.includes('1211Remote.exe')) {
+      try { fs.unlinkSync(tmp); } catch {}
+      return proErr(res, 400, '升级包内容不对：应打包客户端 app 目录（含 1211Remote.exe）');
+    }
+    const sha256 = hash.digest('hex');
+    fs.renameSync(tmp, finalPath);
+    const t = now();
+    db.prepare(
+      'INSERT INTO ota_releases (id,version,notes,file_name,size,sha256,force,active,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)'
+    ).run(id, version, notes, path.basename(finalPath), size, sha256, force, 1, user.username || '', t);
+    // 同一时间只保留一个「当前版本」：新发布的把旧的置为历史
+    db.prepare('UPDATE ota_releases SET active = 0 WHERE id != ?').run(id);
+    const row = db.prepare('SELECT * FROM ota_releases WHERE id = ?').get(id);
+    proOk(res, otaPayload(row), 200);
+  });
+
+  route('GET', '/api/ota/latest', async (req, res) => {
+    const user = authAnyUser(req, res); if (!user) return;
+    const url = new URL(req.url, 'http://x');
+    const cur = str(url.searchParams.get('version'), 32).replace(/^v/i, '') || '0.0.0';
+    const rel = latestOta();
+    if (!rel || cmpVer(rel.version, cur) <= 0) {
+      return proOk(res, { hasUpdate: false, currentVersion: cur });
+    }
+    proOk(res, { hasUpdate: true, currentVersion: cur, latest: otaPayload(rel) });
+  });
+
+  route('GET', '/api/ota/download/:id', async (req, res) => {
+    const user = authAnyUser(req, res); if (!user) return;
+    const row = db.prepare('SELECT * FROM ota_releases WHERE id = ?').get(str(req.params.id, 64));
+    const fp = row ? path.join(OTA_DIR, path.basename(row.file_name)) : '';
+    if (!row || !fp || !fs.existsSync(fp)) return proErr(res, 404, '升级包不存在');
+    const stat = fs.statSync(fp);
+    res.writeHead(200, {
+      'content-type': 'application/zip',
+      'content-length': stat.size,
+      'content-disposition': `attachment; filename="1211remote-${row.version}.zip"`,
+      'cache-control': 'no-store',
+      'access-control-allow-origin': '*',
+    });
+    fs.createReadStream(fp).pipe(res);
+  });
+
+  route('POST', '/api/ota/report', async (req, res) => {
+    const user = authAnyUser(req, res); if (!user) return;
+    const b = await readJson(req).catch(() => ({}));
+    const peerId = str(b.peerId || b.id, 32);
+    if (!/^\d{6,15}$/.test(peerId)) return proErr(res, 400, 'invalid peer id');
+    const version = str(b.version, 32).replace(/^v/i, '');
+    const target = str(b.targetVersion, 32).replace(/^v/i, '');
+    const status = str(b.status, 16);
+    const message = str(b.message, 300);
+    db.prepare(
+      'INSERT INTO ota_status (peer_id,user_id,version,target_version,status,message,updated_at) VALUES (?,?,?,?,?,?,?) ' +
+      'ON CONFLICT(peer_id) DO UPDATE SET user_id=excluded.user_id, version=excluded.version, ' +
+      'target_version=excluded.target_version, status=excluded.status, message=excluded.message, updated_at=excluded.updated_at'
+    ).run(peerId, user.id, version, target, status, message, now());
+    proOk(res, { ok: true });
+  });
+
+  route('GET', '/api/ota/releases', async (req, res) => {
+    const user = authAnyUser(req, res); if (!user) return;
+    const rows = db.prepare('SELECT * FROM ota_releases ORDER BY created_at DESC').all();
+    proOk(res, { total: rows.length, data: rows.map(otaPayload) });
+  });
+
+  route('DELETE', '/api/ota/releases/:id', async (req, res) => {
+    const user = authAnyUser(req, res); if (!user) return;
+    if (user.role !== 'admin') return proErr(res, 403, '仅管理员可删除升级包');
+    const row = db.prepare('SELECT * FROM ota_releases WHERE id = ?').get(str(req.params.id, 64));
+    if (!row) return proErr(res, 404, '版本不存在');
+    db.prepare('DELETE FROM ota_releases WHERE id = ?').run(row.id);
+    try { fs.unlinkSync(path.join(OTA_DIR, path.basename(row.file_name))); } catch {}
+    proOk(res, { ok: true });
+  });
+
+  route('GET', '/api/ota/status', async (req, res) => {
+    const user = authAnyUser(req, res); if (!user) return;
+    if (user.role !== 'admin') return proErr(res, 403, '仅管理员可查看升级状态');
+    const rows = db.prepare('SELECT * FROM ota_status ORDER BY updated_at DESC').all();
+    const nameStmt = db.prepare('SELECT name, alias FROM devices WHERE peer_id = ? ORDER BY last_seen DESC LIMIT 1');
+    const data = rows.map((r) => {
+      const d = nameStmt.get(r.peer_id);
+      return {
+        peerId: r.peer_id,
+        name: d ? (d.alias || d.name || '') : '',
+        version: r.version,
+        targetVersion: r.target_version,
+        status: r.status,
+        message: r.message,
+        updatedAt: r.updated_at,
+      };
+    });
+    proOk(res, { total: data.length, data });
   });
 }

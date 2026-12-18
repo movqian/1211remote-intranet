@@ -29,6 +29,7 @@ import 'mobile/pages/home_page.dart';
 import 'mobile/pages/server_page.dart';
 import 'mobile/widgets/deploy_dialog.dart';
 import 'models/platform_model.dart';
+import 'native/win32.dart';
 
 /// Basic window and launch properties.
 int? kWindowId;
@@ -299,13 +300,13 @@ void runConnectionManagerScreen() async {
     const DesktopServerPage(),
     MyTheme.currentThemeMode(),
   );
-  final hide = await bind.cmGetConfig(name: "hide_cm") == 'true';
-  gFFI.serverModel.hideCm = hide;
-  if (hide) {
-    await hideCmWindow(isStartup: true);
-  } else {
-    await showCmWindow(isStartup: true);
-  }
+  // 1211Remote：被控端不再自动弹出「连接管理」窗口。
+  // 原逻辑读 hide_cm 配置决定启动时是否显示，默认没开 → 每次有人连进来，窗口会先弹出来、
+  // 3 秒后自己最小化（看着就像闪一下），正在跑自动化任务时会被抢焦点/打断。
+  // 现在固定以隐藏状态启动：窗口进程照常运行（会话/权限/断开都在这里），
+  // 只有出现「未授权、等待本机确认」的连入时 server_model 才临时把它显示出来。
+  gFFI.serverModel.hideCm = true;
+  await hideCmWindow(isStartup: true);
   setResizable(false);
   // Start the uni links handler and redirect links to Native, not for Flutter.
   listenUniLinks(handleByFlutter: false);
@@ -313,12 +314,71 @@ void runConnectionManagerScreen() async {
 
 bool _isCmReadyToShow = false;
 
+Future<void> _cmSetToolTaskbar(bool tool) async {
+  if (isWindows) {
+    setOwnWindowToolTaskbar_(tool);
+  }
+  // 同时通过 ITaskbarList 删除/添加任务栏按钮：
+  // 窗口创建时 options 的 skipTaskbar=false 已经 AddTab 过一次，
+  // 只改 WS_EX_TOOLWINDOW 不足以把已注册的任务栏按钮去掉。
+  try {
+    await windowManager.setSkipTaskbar(tool);
+  } catch (e) {
+    debugPrint('setSkipTaskbar($tool) failed: $e');
+  }
+}
+
+/// 被控时的默认形态（替代 1.5.8 的屏幕右上角置顶提示条，提示条会遮挡页面内容）：
+/// 不弹窗、不置顶，只在任务栏放一个「最小化」的连接管理窗口按钮。
+/// - 窗口处于隐藏状态（无任务栏按钮）：恢复任务栏按钮，并以「最小化且不激活」方式显示，
+///   不闪窗、不抢焦点；
+/// - 已经是最小化在任务栏：无需处理；
+/// - 用户从任务栏点开了完整窗口（可见且未最小化）：保持展开，不自动缩回去。
+Future<void> minimizeCmToTaskbar() async {
+  if (!_isCmReadyToShow || desktopType != DesktopType.cm) return;
+  final hidden = await windowManager.getOpacity() == 0 ||
+      !(await windowManager.isVisible());
+  if (!hidden) return;
+  // 恢复正常任务栏按钮（非工具窗口），最小化后任务栏上才有点得开的按钮。
+  await _cmSetToolTaskbar(false);
+  await windowManager.setAlwaysOnTop(false);
+  await windowManager.setOpacity(1);
+  try {
+    await windowManager.setSizeAlignment(
+        kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
+  } catch (e) {
+    debugPrint('set cm window geometry failed: $e');
+  }
+  if (isWindows) {
+    minimizeOwnWindowToTaskbarNoActivate_();
+  } else {
+    await windowManager.show(inactive: true);
+    await windowManager.minimize();
+  }
+}
+
+/// 立刻把完整 CM 窗口最小化到任务栏（完整窗口点关闭按钮 / 本机确认授权通过后）。
+Future<void> minimizeCmWindowNow() async {
+  if (!_isCmReadyToShow || desktopType != DesktopType.cm) return;
+  final hidden = await windowManager.getOpacity() == 0 ||
+      !(await windowManager.isVisible());
+  if (hidden) {
+    await minimizeCmToTaskbar();
+    return;
+  }
+  if (await windowManager.isMinimized()) return;
+  await windowManager.setAlwaysOnTop(false);
+  await windowManager.minimize();
+}
+
+/// 展示完整 CM 窗口（未授权连入需要本机确认时；hideCm 关闭时的旧行为）。
 showCmWindow({bool isStartup = false}) async {
   if (isStartup) {
     WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
         size: kConnectionManagerWindowSizeClosedChat, alwaysOnTop: true);
     await windowManager.waitUntilReadyToShow(windowOptions, null);
     bind.mainHideDock();
+    await _cmSetToolTaskbar(false);
     await Future.wait([
       windowManager.show(),
       windowManager.focus(),
@@ -329,34 +389,45 @@ showCmWindow({bool isStartup = false}) async {
         kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
     _isCmReadyToShow = true;
   } else if (_isCmReadyToShow) {
-    if (await windowManager.getOpacity() != 1) {
-      await windowManager.setOpacity(1);
-      await windowManager.focus();
-      await windowManager.minimize(); //needed
-      await windowManager.setSizeAlignment(
-          kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
-      windowOnTop(null);
+    final hidden = await windowManager.getOpacity() == 0;
+    final minimized = await windowManager.isMinimized();
+    // 已展开的完整窗口：避免 500ms 定时器反复抢焦点。
+    if (!hidden && !minimized) return;
+    await _cmSetToolTaskbar(false);
+    await windowManager.setAlwaysOnTop(false);
+    await windowManager.setOpacity(1);
+    await windowManager.setSizeAlignment(
+        kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
+    if (hidden) {
+      await windowManager.show();
+    } else {
+      await windowManager.restore();
     }
+    await windowManager.focus();
   }
 }
 
 hideCmWindow({bool isStartup = false}) async {
   if (isStartup) {
+    // skipTaskbar: true —— 隐藏启动的 CM 窗口默认不进入任务栏
+    // （getHiddenTitleBarWindowOptions 默认是 false，会在创建时 AddTab）。
     WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
-        size: kConnectionManagerWindowSizeClosedChat);
+        size: kConnectionManagerWindowSizeClosedChat,
+        skipTaskbar: true);
     windowManager.setOpacity(0);
     await windowManager.waitUntilReadyToShow(windowOptions, null);
     bind.mainHideDock();
-    await windowManager.minimize();
+    // 设为工具窗口：不在任务栏留「xxx - 1211远程」那种点不开的按钮；直接 hide 不掉到最小化。
+    await _cmSetToolTaskbar(true);
     await windowManager.hide();
     _isCmReadyToShow = true;
   } else if (_isCmReadyToShow) {
-    if (await windowManager.getOpacity() != 0) {
-      await windowManager.setOpacity(0);
-      bind.mainHideDock();
-      await windowManager.minimize();
-      await windowManager.hide();
-    }
+    if (await windowManager.getOpacity() == 0) return;
+    await windowManager.setOpacity(0);
+    bind.mainHideDock();
+    // 先移除任务栏按钮（工具窗口 + DeleteTab），再隐藏，避免任务栏残留点不开的按钮。
+    await _cmSetToolTaskbar(true);
+    await windowManager.hide();
   }
 }
 
@@ -412,7 +483,8 @@ WindowOptions getHiddenTitleBarWindowOptions(
     {bool isMainWindow = false,
     Size? size,
     bool center = false,
-    bool? alwaysOnTop}) {
+    bool? alwaysOnTop,
+    bool skipTaskbar = false}) {
   var defaultTitleBarStyle = TitleBarStyle.hidden;
   // we do not hide titlebar on win7 because of the frame overflow.
   if (kUseCompatibleUiMode) {
@@ -422,7 +494,7 @@ WindowOptions getHiddenTitleBarWindowOptions(
     size: size,
     center: center,
     backgroundColor: (isMacOS && isMainWindow) ? null : Colors.transparent,
-    skipTaskbar: false,
+    skipTaskbar: skipTaskbar,
     titleBarStyle: defaultTitleBarStyle,
     alwaysOnTop: alwaysOnTop,
   );
